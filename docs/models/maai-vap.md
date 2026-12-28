@@ -48,9 +48,15 @@ that file. MC means trained with noise. The table lists the published checkpoint
 | medium+ | Mimi and Nemotron | standard, MC | standard, MC | standard, MC |
 | large | Voxtral Mini 4B Realtime | standard | standard | standard |
 
-The first three sizes use F32 weights. Large also allows F16 for the Voxtral matrices. The medium+ and large
-models compute log-Mel features on the CPU. In addition to the weights, large reserves about
-4 GiB per conversation for the encoder history of both speakers.
+Small and medium use F32 weights. Medium+ also allows Q8_0 for the Nemotron matrices, and large allows F16 for
+the Voxtral matrices. The medium+ and large models compute log-Mel features on the CPU. In addition to the weights,
+large reserves about 4 GiB per conversation for the encoder history of both speakers.
+
+`speech quantize` writes a medium+ file in Q8_0 from its F32 file:
+
+```sh
+speech quantize MaAI-VAP-674M-mediump-mc-jp-kyoto-v3-F32.gguf . --type q8_0
+```
 
 ## Downloading Kyoto Japanese models
 
@@ -84,6 +90,21 @@ speech vap ./out/models/MaAI-VAP-6.0M-small-mc-jp-kyoto-v3-F32.gguf microphone.w
 
 Use the checkpoint name without the `.pt` extension. The converter verifies the downloaded files before reading
 them. In a checkpoint name, medium+ is written `mediump`.
+
+## Weight types
+
+MaAI [reports](https://github.com/MaAI-Kyoto/MaAI/blob/main/readme/vap_v3.md#accuracy) the same mean AUC, 0.906, for
+its Japanese medium+ model with Nemotron in 8 bits on the CPU as in float32. On the same 273 conversations,
+`vap-mediump-mc-jp-kyoto` in Q8_0 scores 0.8947, and the official checkpoint in PyTorch float32 0.8945. The AUC is the
+mean of hold and shift, overlap and shift prediction.
+
+The RTFx is the seconds of audio over the seconds they took, so that larger is faster, streaming with 8 threads on the
+CPU:
+
+| Model | Type | File | RTFx, Core Ultra 9 275HX |
+|---|---|---|---|
+| `vap-mediump-mc-jp-kyoto` | F32 | 2.70 GB | 1.58 |
+| `vap-mediump-mc-jp-kyoto` | Q8_0 | 0.98 GB | 2.75 |
 
 ## Licenses
 

@@ -518,8 +518,8 @@ speech quantize MODEL OUT --type f16|q8_0|q6_k|q5_k|q4_k|iq4_nl
 
 - Writes MODEL, a model file of F32 weights, in another weight type, on the CPU. Some tensors stay in a wider type, as
   each family needs. A file in another type than F32 is refused.
-- Nemotron 3.5 Transcribe takes `f16`, `q8_0` and `iq4_nl`, and MaAI VAP v3 large takes `f16`. Silero VAD, RE-USE and the
-  other MaAI VAP sizes use F32 alone. The remaining families take every type except `iq4_nl`.
+- Nemotron 3.5 Transcribe takes `f16`, `q8_0` and `iq4_nl`. MaAI VAP v3 medium+ takes `q8_0`, and large takes `f16`.
+  Silero VAD, RE-USE and the other MaAI VAP sizes use F32 alone. The remaining families take every type except `iq4_nl`.
 - OUT is the file to write, or a folder, in which the file takes its usual name, such as `Qwen3-ASR-0.6B-Q4_K.gguf`.
 - `q6_k`, `q5_k` and `q4_k` make smaller files that compute less exactly. Each model's page gives the accuracy of its
   types under Weight types ([models.md](models.md)).

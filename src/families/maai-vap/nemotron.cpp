@@ -16,6 +16,13 @@ namespace {
 const std::string prefix = "maai-vap.nemotron.";
 const Storage f32 = float32_storage();
 
+/**
+ * How the layout stores a tensor in a file of each weight type: a matrix, which linear() alone reads, in the file's
+ * type, as MaAI's CPU graph of Nemotron (ring_nb8) holds it in 8 bits; and the kernels, the norms, the biases, the
+ * relative-position tables and the caches in F32.
+ */
+const Storage matrix = quantized_storage({{GGML_TYPE_F32, kFirstLayoutRelease}, {GGML_TYPE_Q8_0, "0.20.4"}});
+
 std::string layer(int i) { return "nemo.layers." + std::to_string(i) + "."; }
 
 struct Config {
@@ -69,11 +76,11 @@ void nemotron_tensors(const ModelFile & m, std::vector<TensorSpec> & t) {
     t.push_back({"nemo.s2", {sub, 36}, f32});
     add_block(t, "nemo.subsampling.", {
         {"conv_in.weight", {3, 3, 1, sub}, f32}, {"conv_in.bias", {sub}, f32},
-        {"linear.weight", {17 * sub, d}, f32}, {"linear.bias", {d}, f32},
+        {"linear.weight", {17 * sub, d}, matrix}, {"linear.bias", {d}, f32},
     });
     add_numbered(t, "nemo.subsampling.layers.", 2, {
         {"depthwise_conv.weight", {3, 3, 1, sub}, f32}, {"depthwise_conv.bias", {sub}, f32},
-        {"pointwise_conv.weight", {sub, sub}, f32}, {"pointwise_conv.bias", {sub}, f32},
+        {"pointwise_conv.weight", {sub, sub}, matrix}, {"pointwise_conv.bias", {sub}, f32},
     });
     for (int i = 0; i < c.layers; ++i) {
         const std::string p = layer(i);
@@ -81,20 +88,20 @@ void nemotron_tensors(const ModelFile & m, std::vector<TensorSpec> & t) {
             add_block(t, p + norm, {{".weight", {d}, f32}, {".bias", {d}, f32}});
         }
         for (const char * ff : {"feed_forward1", "feed_forward2"}) {
-            add_block(t, p + ff, {{".linear1.weight", {d, inner}, f32}, {".linear2.weight", {inner, d}, f32}});
+            add_block(t, p + ff, {{".linear1.weight", {d, inner}, matrix}, {".linear2.weight", {inner, d}, matrix}});
         }
         for (const char * proj : {"q", "k", "v", "o"}) {
-            t.push_back({p + "self_attn." + proj + "_proj.weight", {d, d}, f32});
+            t.push_back({p + "self_attn." + proj + "_proj.weight", {d, d}, matrix});
         }
         add_block(t, p, {
             {"self_attn.bias_u", {d / h, h}, f32}, {"self_attn.bias_v", {d / h, h}, f32},
             {"relk", {d / h, w, h}, f32}, {"kb", {d / h, w - 1, h}, f32}, {"vb", {d / h, w - 1, h}, f32},
-            {"conv.pointwise_conv1.weight", {d, 2 * d}, f32}, {"conv.pointwise_conv2.weight", {d, d}, f32},
+            {"conv.pointwise_conv1.weight", {d, 2 * d}, matrix}, {"conv.pointwise_conv2.weight", {d, d}, matrix},
             {"conv.depthwise_conv.weight", {k, d}, f32}, {"cb", {k - 1, d}, f32},
         });
     }
     t.push_back({"layer_logits.nemotron", {(int64_t) c.layers + 1}, f32});
-    t.push_back({"proj.nemotron.weight", {d, out}, f32});
+    t.push_back({"proj.nemotron.weight", {d, out}, matrix});
     t.push_back({"proj.nemotron.bias", {out}, f32});
 }
 

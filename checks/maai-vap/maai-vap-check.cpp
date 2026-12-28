@@ -14,6 +14,7 @@
 #include "maai-vap/predictor.h"
 #include "nemotron.h"
 #include "npy.h"
+#include "weight-types.h"
 
 namespace {
 
@@ -76,6 +77,7 @@ int main(int argc, char ** argv) {
             std::fprintf(stderr, "usage: maai-vap-check MODEL.gguf REFERENCE_OUT [cpu|gpu|DEVICE]\n");
             return 2;
         }
+        if (!takes_weights(args[1], maai_vap::layout, {"F32", "F16"}, "its bounds leave no room for quantized weights")) return 2;
         std::unique_ptr<ggml_backend, decltype(&ggml_backend_free)> backend(init_backend(args.size() == 4 ? args[3] : ""), ggml_backend_free);
         ModelFile m(args[1], backend.get(), maai_vap::layout);
         return check(m, backend.get(), args[2]) ? 0 : 1;

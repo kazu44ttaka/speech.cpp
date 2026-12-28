@@ -166,8 +166,8 @@ and link `speech.lib`. Inside this CMake project, link the target `speech` (shar
   (below).
 - **Quantizing.** `speech_quantize()` writes a model file of F32 weights in F16, Q8_0, Q6_K, Q5_K, Q4_K or IQ4_NL, on
   the CPU, as `speech quantize` does ([cli.md](cli.md#speech-quantize)). Nemotron 3.5 Transcribe takes F16, Q8_0 and
-  IQ4_NL, and every other model every type but IQ4_NL. The files of Silero VAD and RE-USE are F32 alone, and are
-  refused.
+  IQ4_NL, MaAI VAP v3 medium+ Q8_0 and large F16, and every other model every type but IQ4_NL. The files of Silero
+  VAD, RE-USE and the other MaAI VAP sizes are F32 alone, and are refused.
 - **Voices.** `speech_voice_add()` adds a voice to a loaded model from a voice file, or from a reference WAVE file at any
   rate where `speech_model_info_voice_recordings()` says so. `speech_voice_make()` writes a voice file from a reference,
   reading only the codec from the model file, or for Haas-ja-v1.5 its speaker network, whose voiceprint a recognition
