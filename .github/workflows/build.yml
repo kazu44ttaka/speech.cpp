@@ -452,7 +452,11 @@ jobs:
           test -z "$(ls -A "$home")"
 
   release:
-    if: startsWith(github.ref, 'refs/tags/v')
+    # This fork releases without the macOS archive when GitHub's macOS arm64 runners take none of its jobs, as they
+    # took none of four attempts for 9.0.0 on 2026-12-31; the archive is included whenever its build passes.
+    if: >-
+      always() && startsWith(github.ref, 'refs/tags/v') && needs.windows-vulkan.result == 'success' &&
+      needs.linux.result == 'success' && needs.wasm.result == 'success'
     needs: [macos-metal, windows-vulkan, linux, wasm]
     runs-on: ubuntu-latest
     permissions:
@@ -483,4 +487,4 @@ jobs:
         run: |
           gh release create "$GITHUB_REF_NAME" dist/*.zip dist/SHA256SUMS --repo "$GITHUB_REPOSITORY" \
             --title "$GITHUB_REF_NAME" --generate-notes \
-            --notes "speech, speech.cpp's one executable (tts, asr, vad, diarize, enhance, talk, serve, worker, models, pull, rm, info, voice, quantize, devices and update), and the shared library libspeech with its C API, speech.h, in one archive for each of macOS arm64 (Metal), Windows x64 (Vulkan or CPU) and Linux x64 (Vulkan, and the CPU alone; glibc 2.34 or later), and the library in WebAssembly for web pages, with Silero VAD, in speech-<version>-wasm.zip. The README lists the model families and where their converted weights are on Hugging Face."
+            --notes "This fork of speech.cpp (github.com/nyosegawa/speech.cpp) adds MaAI's end of turn, its v3 nodding and backchannel type models and their shared encoders, and numbers its releases and C API from 9.0. A release lacks the macOS archive when GitHub's macOS runners took none of its jobs. speech, speech.cpp's one executable (tts, asr, vad, diarize, enhance, talk, serve, worker, models, pull, rm, info, voice, quantize, devices and update), and the shared library libspeech with its C API, speech.h, in one archive for each of macOS arm64 (Metal), Windows x64 (Vulkan or CPU) and Linux x64 (Vulkan, and the CPU alone; glibc 2.34 or later), and the library in WebAssembly for web pages, with Silero VAD, in speech-<version>-wasm.zip. The README lists the model families and where their converted weights are on Hugging Face."
