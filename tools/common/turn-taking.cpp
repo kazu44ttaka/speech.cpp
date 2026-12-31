@@ -42,7 +42,8 @@ std::string turn_frame_json(const speech_turn_frame & frame) {
     return "{\"time_sec\":" + json_number(frame.time_sec) + ",\"p_now\":" + probabilities(frame.p_now) +
            ",\"p_future\":" + probabilities(frame.p_future) + ",\"vad\":" + probabilities(frame.vad) +
            ",\"p_bins\":[" + probabilities(frame.p_bins[0]) + "," + probabilities(frame.p_bins[1]) +
-           "],\"p_bins_now\":" + probabilities(frame.p_bins_now) + ",\"p_bins_future\":" + probabilities(frame.p_bins_future) + "}";
+           "],\"p_bins_now\":" + probabilities(frame.p_bins_now) + ",\"p_bins_future\":" + probabilities(frame.p_bins_future) +
+           ",\"p_eot\":" + probabilities(frame.p_eot) + ",\"p_int\":" + probabilities(frame.p_bins_future) + "}";
 }
 
 void check_turn_audio(const Wav & a, const Wav & b) {

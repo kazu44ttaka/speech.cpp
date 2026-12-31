@@ -27,6 +27,7 @@ static int same(const speech_turn_frame * a, const speech_turn_frame * b, double
         }
         if (a->p_bins_now[s] != (a->p_bins[s][0] + a->p_bins[s][1]) * 0.5f ||
             a->p_bins_future[s] != (a->p_bins[s][2] + a->p_bins[s][3]) * 0.5f) return 0;
+        if (a->p_eot[s] != b->p_eot[s] || a->p_eot[s] < 0 || a->p_eot[s] > 1) return 0;
     }
     return 1;
 }

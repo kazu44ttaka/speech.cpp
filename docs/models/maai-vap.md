@@ -1,6 +1,6 @@
 # MaAI VAP v3
 
-[MaAI VAP v3](https://github.com/MaAI-Kyoto/MaAI/blob/4d7077e01471329ef508ce8398ce210817b23149/readme/vap_v3.md)
+[MaAI VAP v3](https://github.com/MaAI-Kyoto/MaAI/blob/f8674462a898624038ecf5975a394b476b07005c/readme/vap_v3.md)
 predicts which of two speakers will speak next. Its prediction network attends to a rolling window of 30 seconds.
 The encoders can retain information from earlier in the conversation.
 
@@ -31,10 +31,14 @@ frame. A final partial frame gives no result. In each array the first entry desc
 | `p_future` | Relative activity from 720 ms to 2.4 seconds ahead. |
 | `p_bins` | Four activity probabilities per speaker, for 0–240, 240–720, 720–1,440 and 1,440–2,400 ms ahead. |
 | `p_bins_now`, `p_bins_future` | The means of the first and last two bins respectively, for each speaker. |
+| `p_eot` | The probability that each speaker's turn ends: the other speaker's share of the probability that exactly one of them speaks from 720 ms to 2.4 seconds ahead. |
+| `p_int` | `p_bins_future` under MaAI's name, the intention to speak. The C API's frame holds it as `p_bins_future` alone. |
 
 MaAI normalizes the two speakers' scores in `p_now` and `p_future` across speakers. During silence, one speaker
 can still have the higher score even when both are unlikely to speak. Check `p_bins_now` for the individual
-probabilities. The application decides whether to wait, reply or interrupt.
+probabilities. MaAI's [TurnBench](https://maai-kyoto.github.io/MaAI-v2-TurnBench/) reads `p_eot` of the speaker
+who has stopped to decide whether the turn has ended, and `p_int` of a speaker who has started during the
+other's turn to decide whether they mean to take it. The application decides whether to wait, reply or interrupt.
 
 ## Models
 
@@ -77,7 +81,7 @@ Use local F32 conversion for the closest match on the CPU.
 
 ## Converting a checkpoint
 
-Use a checkout of [MaAI](https://github.com/MaAI-Kyoto/MaAI) at `4d7077e01471329ef508ce8398ce210817b23149`
+Use a checkout of [MaAI](https://github.com/MaAI-Kyoto/MaAI) at `f8674462a898624038ecf5975a394b476b07005c`
 to produce reference predictions. Conversion itself takes the weights directly. With [uv](https://docs.astral.sh/uv/)
 installed, run these commands in a checkout of speech.cpp.
 
@@ -111,4 +115,4 @@ CPU:
 The [Kyoto checkpoints](https://huggingface.co/maai-kyoto/vap_jp_kyoto) carry the MIT license.
 The [Japanese](https://huggingface.co/maai-kyoto/vap_jp) and [English](https://huggingface.co/maai-kyoto/vap_en)
 checkpoints carry CC BY-NC-ND 4.0. The encoders have their own terms. See
-[MaAI's list of sources](https://github.com/MaAI-Kyoto/MaAI/blob/4d7077e01471329ef508ce8398ce210817b23149/readme/vap_v3.md#files).
+[MaAI's list of sources](https://github.com/MaAI-Kyoto/MaAI/blob/f8674462a898624038ecf5975a394b476b07005c/readme/vap_v3.md#files).

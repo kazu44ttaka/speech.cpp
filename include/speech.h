@@ -62,7 +62,7 @@ extern "C" {
  * version and a minor version of m or more. Version 4.0 is first released with speech.cpp 0.10.0, and a declaration
  * added since says the version that added it.
  */
-#define SPEECH_API_VERSION_MINOR 9
+#define SPEECH_API_VERSION_MINOR 10
 
 /** The SPEECH_API_VERSION_MAJOR the library was built with, for a caller that loads it at run time. */
 SPEECH_API int speech_api_version_major(void);
@@ -1611,6 +1611,11 @@ typedef struct speech_turn_frame {
     float vad[2];
     /** Each speaker's activity probabilities in the four future bins and the means over each pair. */
     float p_bins[2][4], p_bins_now[2], p_bins_future[2];
+    /**
+     * The probability that each speaker's turn ends: the other speaker's share of the probability that exactly one of
+     * them speaks in the last two bins. Added in 4.10.
+     */
+    float p_eot[2];
 } speech_turn_frame;
 
 /** A turn-taking prediction stream, freed before its model. Added in 4.9. */

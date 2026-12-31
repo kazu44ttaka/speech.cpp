@@ -52,8 +52,8 @@ Command vap_command() {
     c.summary = "predict which speaker will talk next from two synchronized WAVE files";
     c.description =
         "Takes two mono WAVE files at 16 kHz of equal length, one per speaker including silence. Every complete\n"
-        "80 ms gives one JSON line with time_sec at the frame's end, vad, p_now, p_future, p_bins, p_bins_now and\n"
-        "p_bins_future, in speaker order A, B. A final partial frame gives no prediction.";
+        "80 ms gives one JSON line with time_sec at the frame's end, vad, p_now, p_future, p_bins, p_bins_now,\n"
+        "p_bins_future, p_eot and p_int, in speaker order A, B. A final partial frame gives no prediction.";
     c.flags = {device_flag("auto (the default), gpu, cpu or a name `speech devices` lists"), threads_flag()};
     c.model = ModelKind::TurnTaking;
     c.min_args = c.max_args = 3;

@@ -27,13 +27,14 @@ def wav(pcm, rate=16000, channels=1):
 
 def check_frame(frame, step):
     assert math.isclose(frame["time_sec"], step * 0.08), frame
-    for key in ("p_now", "p_future", "vad", "p_bins_now", "p_bins_future"):
+    for key in ("p_now", "p_future", "vad", "p_bins_now", "p_bins_future", "p_eot", "p_int"):
         assert len(frame[key]) == 2 and all(0 <= v <= 1 for v in frame[key]), frame
     assert len(frame["p_bins"]) == 2
     for i, bins in enumerate(frame["p_bins"]):
         assert len(bins) == 4 and all(0 <= v <= 1 for v in bins), frame
         assert math.isclose(frame["p_bins_now"][i], sum(bins[:2]) / 2, abs_tol=1e-6)
         assert math.isclose(frame["p_bins_future"][i], sum(bins[2:]) / 2, abs_tol=1e-6)
+        assert frame["p_int"][i] == frame["p_bins_future"][i]
 
 
 args = sys.argv[1:]

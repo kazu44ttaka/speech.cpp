@@ -22,6 +22,7 @@ void append(std::vector<float> & out, const maai_vap::Prediction & p) {
     for (auto * pair : {p.now, p.future, p.vad}) out.insert(out.end(), pair, pair + 2);
     for (const auto & bins : p.bins) out.insert(out.end(), bins, bins + 4);
     for (int i : {0, 2}) for (const auto & bins : p.bins) out.push_back((bins[i] + bins[i + 1]) * 0.5f);
+    out.insert(out.end(), p.eot, p.eot + 2);
 }
 
 bool check(const ModelFile & m, ggml_backend_t backend, const std::string & folder) {
@@ -37,7 +38,7 @@ bool check(const ModelFile & m, ggml_backend_t backend, const std::string & fold
     };
     const auto features = read("features.npy", {frames, 2, d});
     const auto logits = read("logits.npy", {frames, 256});
-    const auto outputs = read("outputs.npy", {frames, 18});
+    const auto outputs = read("outputs.npy", {frames, 20});
     bool ok = true;
     if (m.str("maai-vap.size") == "medium+") ok = verify_nemotron(m, backend, dir.u8string());
     std::vector<float> encoded, projected, predictions, end_to_end;

@@ -17,6 +17,7 @@ public:
             out.p_now[s] = p.now[s];
             out.p_future[s] = p.future[s];
             out.vad[s] = p.vad[s];
+            out.p_eot[s] = p.eot[s];
             for (int i = 0; i < 4; ++i) out.p_bins[s][i] = p.bins[s][i];
             out.p_bins_now[s] = 0.5f * (p.bins[s][0] + p.bins[s][1]);
             out.p_bins_future[s] = 0.5f * (p.bins[s][2] + p.bins[s][3]);

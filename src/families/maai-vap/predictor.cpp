@@ -25,12 +25,23 @@ Prediction probabilities(const std::vector<float> & vad, const std::vector<float
         p.now[s] = p.bins[s][0] + p.bins[s][1];
         p.future[s] = p.bins[s][2] + p.bins[s][3];
     }
+    // MaAI's end of turn: alone[s] sums over the last two bins the probability that s speaks while the other is
+    // silent, and a speaker's turn ends with the other's share.
+    float alone[2] = {};
+    for (int i = 0; i < 256; ++i) {
+        for (int b = 2; b < 4; ++b) {
+            const bool a = i & (1 << b), c = i & (1 << (4 + b));
+            if (a != c) alone[a ? 0 : 1] += states[i];
+        }
+    }
+    p.eot[0] = alone[1] / (alone[0] + alone[1] + 1e-5f);
+    p.eot[1] = alone[0] / (alone[0] + alone[1] + 1e-5f);
     for (auto * pair : {p.now, p.future}) {
         const float sum = pair[0] + pair[1] + 1e-5f;
         pair[0] /= sum;
         pair[1] /= sum;
     }
-    for (float x : {p.now[0], p.future[0], p.vad[0], p.vad[1]}) {
+    for (float x : {p.now[0], p.future[0], p.vad[0], p.vad[1], p.eot[0]}) {
         if (!std::isfinite(x)) throw Error(Fault::Device, "MaAI VAP produced non-finite probabilities; check the weights and input levels");
     }
     return p;

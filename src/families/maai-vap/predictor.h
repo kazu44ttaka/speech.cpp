@@ -9,7 +9,7 @@
 namespace maai_vap {
 
 struct Prediction {
-    float vad[2], bins[2][4], now[2], future[2];
+    float vad[2], bins[2][4], now[2], future[2], eot[2];
 };
 
 /** One pair of speakers, including a rolling window of channel and cross-channel attention. */

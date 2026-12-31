@@ -11,7 +11,7 @@ probabilities over each speaker's active patterns also describes overlap, which 
 Turn taking has a task of its own. Each push gives both speakers' samples at once, in order, at 16 kHz.
 A recording goes through the same stream. A complete 1,280-sample frame gives the time at its end, the two VAD
 scores, each speaker's activity in each bin and the two pairs of summaries MaAI names p_now, p_future,
-p_bins_now and p_bins_future. A caller that wants fewer fields can ignore the rest. A final partial frame gives
+p_bins_now and p_bins_future, and MaAI's end of turn, p_eot. A caller that wants fewer fields can ignore the rest. A final partial frame gives
 no prediction, as in MaaiBatch. The caller decides whether to interrupt or speak.
 
 Size, language and noise training (mc) select weights and so belong to the file. The model fixes frame_rate and

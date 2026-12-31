@@ -12,9 +12,9 @@ from types import ModuleType
 from urllib.request import urlopen
 import shutil
 
-REV = "4d7077e01471329ef508ce8398ce210817b23149"
+REV = "f8674462a898624038ecf5975a394b476b07005c"
 FILES = json.loads(Path(__file__).with_name("files.json").read_text())
-MODELS = {Path(k).stem: k for k in FILES if "/vap_v3_" in k}
+MODELS = {Path(k).stem: k for k in FILES if "_v3_" in Path(k).stem}
 CPC = "60k_epoch4-d0f474de.pt"
 VOX = "mistralai/Voxtral-Mini-4B-Realtime-2602"
 MIMI = "maai-kyoto/continuous-mimi-onnx/continuous_mimi_alllayers_b2_fp32"

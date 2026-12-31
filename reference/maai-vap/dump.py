@@ -74,7 +74,7 @@ def dump(args):
         frame = model._batch_outputs(hidden, logits=True)
         logits.append(frame["logits"][0, -1].float().numpy())
         outputs.append(torch.cat([frame[k][0, -1].flatten() for k in
-                                  ("p_now", "p_future", "vad", "p_bins", "p_bins_now", "p_bins_future")]).float().numpy())
+                                  ("p_now", "p_future", "vad", "p_bins", "p_bins_now", "p_bins_future", "p_eot")]).float().numpy())
     for key, data in (("features", features), ("logits", logits), ("outputs", outputs)):
         np.save(folder / (key + ".npy"), np.stack(data))
     (folder / "meta.json").write_text(json.dumps(dict(source=REV, model=name, revision=FILES[MODELS[name]][0],

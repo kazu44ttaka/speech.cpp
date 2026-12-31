@@ -140,9 +140,16 @@ int check_quantize_refusals(const char * model_path) {
     speech_model_info * info = NULL;
     if (speech_model_info_open(model_path, &info) != SPEECH_OK) return fail("speech_model_info_open");
     const int f32 = !strcmp(speech_model_info_weight_type(info), "F32");
-    // VAP keeps the prediction weights in F32 and takes F16 only for its Voxtral backbone.
+    // VAP keeps the prediction weights in F32, and takes F16 only for its Voxtral backbone and Q8_0 only for the
+    // Nemotron matrices of medium+.
     const speech_task task = speech_model_info_task(info);
-    const int no_q8 = task == SPEECH_TASK_DETECTION || task == SPEECH_TASK_ENHANCEMENT || task == SPEECH_TASK_TURN_TAKING;
+    int medium_plus = 0;
+    for (size_t i = 0; i < speech_model_info_meta_count(info); ++i) {
+        medium_plus |= !strcmp(speech_model_info_meta_key(info, i), "maai-vap.size") &&
+                       !strcmp(speech_model_info_meta_value(info, i), "\"medium+\"");
+    }
+    const int no_q8 = task == SPEECH_TASK_DETECTION || task == SPEECH_TASK_ENHANCEMENT ||
+                      (task == SPEECH_TASK_TURN_TAKING && !medium_plus);
     // Nemotron 3.5 Transcribe alone takes IQ4_NL, and no K-quant.
     const char * untaken = !strcmp(speech_model_info_architecture(info), "nemotron-transcribe") ? "q4_k" : "iq4_nl";
     speech_model_info_free(info);
