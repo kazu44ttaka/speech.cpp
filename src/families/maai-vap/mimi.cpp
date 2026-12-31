@@ -54,8 +54,8 @@ struct ShapeOfMimi {
 
 class Mimi final : public Encoder {
 public:
-    Mimi(const ModelFile & m, ggml_backend_t backend)
-        : m_(m), backend_(backend), s_(m), audio_(2 * (s_.delay + kHalfWidth + kSamples)),
+    Mimi(const Heads & heads, ggml_backend_t backend)
+        : m_(*heads.front()), heads_(heads), backend_(backend), s_(m_), audio_(2 * (s_.delay + kHalfWidth + kSamples)),
           ctx_(ggml_init({ggml_tensor_overhead() * (2 * s_.layers + 2 + 3 * s_.strides.size()), nullptr, true}), ggml_free),
           allocator_(ggml_gallocr_new(ggml_backend_get_default_buffer_type(backend)), ggml_gallocr_free) {
         if (!ctx_ || !allocator_) throw Error(Fault::OutOfMemory, "cannot allocate the Mimi encoder context");
@@ -75,7 +75,7 @@ public:
         ggml_backend_buffer_clear(buffer_.get(), 0);
     }
 
-    std::vector<float> step(const float * a, const float * b) override;
+    std::vector<std::vector<float>> step(const float * a, const float * b) override;
 
 private:
     struct Conv {
@@ -92,6 +92,7 @@ private:
     ggml_tensor * block(Graph & g, ggml_tensor * x, int i, ggml_tensor * pos, ggml_tensor * mask) const;
 
     const ModelFile & m_;
+    Heads heads_;
     ggml_backend_t backend_;
     ShapeOfMimi s_;
     std::vector<float> audio_;
@@ -169,7 +170,7 @@ ggml_tensor * Mimi::block(Graph & g, ggml_tensor * x, int i, ggml_tensor * pos, 
     return ggml_add(c, x, ggml_mul(c, h, tensor("mlp_layer_scale.scale")));
 }
 
-std::vector<float> Mimi::step(const float * a, const float * b) {
+std::vector<std::vector<float>> Mimi::step(const float * a, const float * b) {
     if (position_ > std::numeric_limits<int32_t>::max() - 2)
         throw Error(Fault::OutOfRange, "Mimi exhausted its position range; start a new conversation");
     const int history = s_.delay + kHalfWidth, length = history + kSamples;
@@ -188,20 +189,28 @@ std::vector<float> Mimi::step(const float * a, const float * b) {
     }
     auto * visible = g.input(mask, capacity(), 2);
     auto * pos = g.input(std::vector<int32_t>{position_, position_ + 1}, 2);
-    // VAP normalizes each pair of consecutive frames together, then mixes the nine layers per speaker.
-    auto * weights = ggml_soft_max(c, m_.tensor("layer_logits.mimi"));
-    ggml_tensor * sum = nullptr;
+    // VAP normalizes each pair of consecutive frames together, then each model mixes the nine layers per speaker.
+    std::vector<ggml_tensor *> layers;
     for (int i = 0; i <= s_.layers; ++i) {
         if (i) x = block(g, x, i - 1, pos, visible);
-        auto * normalized = ggml_norm(c, ggml_reshape_2d(c, x, 2 * s_.dim, 2), 1e-5f);
-        auto * y = ggml_mul(c, normalized, ggml_view_1d(c, weights, 1, i * weights->nb[0]));
-        sum = sum ? ggml_add(c, sum, y) : y;
+        layers.push_back(ggml_norm(c, ggml_reshape_2d(c, x, 2 * s_.dim, 2), 1e-5f));
     }
-    auto * result = ggml_add(c, mul_mat(c, m_.tensor("proj.mimi.weight"), sum), m_.tensor("proj.mimi.bias"));
-    g.output(result);
+    std::vector<ggml_tensor *> results;
+    for (const ModelFile * head : heads_) {
+        auto * weights = ggml_soft_max(c, head->tensor("layer_logits.mimi"));
+        ggml_tensor * sum = nullptr;
+        for (int i = 0; i <= s_.layers; ++i) {
+            auto * y = ggml_mul(c, layers[i], ggml_view_1d(c, weights, 1, i * weights->nb[0]));
+            sum = sum ? ggml_add(c, sum, y) : y;
+        }
+        results.push_back(ggml_add(c, mul_mat(c, head->tensor("proj.mimi.weight"), sum), head->tensor("proj.mimi.bias")));
+        g.output(results.back());
+    }
     g.compute(backend_, allocator_.get());
     position_ += 2;
-    return Graph::read(result);
+    std::vector<std::vector<float>> out;
+    for (auto * result : results) out.push_back(Graph::read(result));
+    return out;
 }
 
 }  // namespace
@@ -228,8 +237,8 @@ void mimi_tensors(const ModelFile & m, std::vector<TensorSpec> & t) {
     t.push_back({"proj.mimi.bias", {dim}, f});
 }
 
-std::unique_ptr<Encoder> make_mimi(const ModelFile & m, ggml_backend_t backend) {
-    return std::make_unique<Mimi>(m, backend);
+std::unique_ptr<Encoder> make_mimi(const Heads & heads, ggml_backend_t backend) {
+    return std::make_unique<Mimi>(heads, backend);
 }
 
 }  // namespace maai_vap

@@ -164,7 +164,7 @@ public:
         if (!alloc_) throw Error(Fault::OutOfMemory, "cannot allocate the Voxtral graph");
     }
 
-    std::vector<float> step(const float * a, const float * b) override;
+    std::vector<std::vector<float>> step(const float * a, const float * b) override;
 
 private:
     const ModelFile & m_;
@@ -255,7 +255,7 @@ Tensor Voxtral::stack(Graph & g, const Stack & s, Window & cache, Tensor x, Tens
     return x;
 }
 
-std::vector<float> Voxtral::step(const float * a, const float * b) {
+std::vector<std::vector<float>> Voxtral::step(const float * a, const float * b) {
     if (position_ < cfg_.left) {
         // The teacher sends the same leading silence through both Voxtral and the turn predictor.
         // Running the prefix together reads the 4B parameters once before the first real sample.
@@ -269,13 +269,13 @@ std::vector<float> Voxtral::step(const float * a, const float * b) {
             std::copy_n(prefix_.data() + (i * cfg_.left + position_) * dim, dim, out.data() + i * dim);
         }
         ++position_;
-        return out;
+        return {out};
     }
     if (position_ >= std::numeric_limits<int>::max() / cfg_.enc.steps)
         throw Error(Fault::OutOfRange, "Voxtral position exceeds the 32-bit rotary indices; start another session");
     std::vector<float> out = advance(a, b, 1);
     ++position_;
-    return out;
+    return {out};
 }
 
 std::vector<float> Voxtral::advance(const float * a, const float * b, int count) {

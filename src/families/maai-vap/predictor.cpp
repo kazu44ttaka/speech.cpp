@@ -2,6 +2,7 @@
 
 #include <algorithm>
 #include <cmath>
+#include <cstring>
 #include <string>
 
 #include "error.h"
@@ -59,7 +60,60 @@ Prediction probabilities(const std::vector<float> & vad, const std::vector<float
     return p;
 }
 
+
+/**
+ * Refuses to run `other` on the encoders of `first` unless they are of one size, on one device, and every tensor the
+ * encoders share has the same type, shape and values. The values are compared at each end of each tensor, to within
+ * 1e-6 of their size for F32, which admits the Nemotron window that two conversions computed 6e-8 apart.
+ */
+void check_shared(const ModelFile & first, ggml_backend_t device, const ModelFile & other, ggml_backend_t other_device) {
+    auto refuse = [&](const std::string & why) {
+        throw Error(Fault::InvalidArgument, other.str("general.name") + " cannot share the encoders of " + first.str("general.name") +
+                                                ": " + why + "; run it in a stream of its own");
+    };
+    const std::string size = first.str("maai-vap.size");
+    if (other.str("maai-vap.size") != size) refuse("it is of size " + other.str("maai-vap.size") + ", not " + size);
+    if (size == "large") refuse("large models run one to a stream");
+    if (ggml_backend_get_device(device) != ggml_backend_get_device(other_device)) refuse("it is on another device");
+    for (int64_t i = 0; i < first.tensor_count(); ++i) {
+        const std::string name = first.tensor_name(i);
+        if (!shared_weight(first, name)) continue;
+        T x = first.tensor(name), y = other.tensor(name);
+        // A model loaded on another's weights holds the very same tensors.
+        if (x == y) continue;
+        if (x->type != y->type || !ggml_are_same_shape(x, y)) refuse("its " + name + " differs in type or shape");
+        const size_t n = ggml_nbytes(x), span = std::min<size_t>(n, 4096);
+        for (size_t offset : {size_t(0), n - span}) {
+            std::vector<uint8_t> p(span), q(span);
+            ggml_backend_tensor_get(x, p.data(), offset, span);
+            ggml_backend_tensor_get(y, q.data(), offset, span);
+            bool same = p == q;
+            if (!same && x->type == GGML_TYPE_F32) {
+                same = true;
+                for (size_t j = 0; j + 4 <= span; j += 4) {
+                    float u, v;
+                    std::memcpy(&u, p.data() + j, 4);
+                    std::memcpy(&v, q.data() + j, 4);
+                    same &= std::fabs(u - v) <= 1e-6f * std::max(1.0f, std::fabs(u));
+                }
+            }
+            if (!same) refuse("its " + name + " differs");
+        }
+    }
+}
+
 }  // namespace
+
+bool shared_weight(const ModelFile & m, const std::string & name) {
+    // Each checkpoint mixes and projects the encoders' outputs, and downsamples CPC's, with weights of its own.
+    if (name.rfind("layer_logits.", 0) == 0 || name.rfind("proj.", 0) == 0 || name.rfind("cpc.downsample.", 0) == 0) return false;
+    const std::string size = m.str("maai-vap.size");
+    std::vector<TensorSpec> specs;
+    if (size == "small") cpc_tensors(m, specs);
+    if (size == "medium" || size == "medium+") mimi_tensors(m, specs);
+    if (size == "medium+") nemotron_tensors(m, specs);
+    return std::any_of(specs.begin(), specs.end(), [&](const TensorSpec & s) { return s.name == name; });
+}
 
 struct Predictor::Trunk {
     const ModelFile & m;
@@ -242,12 +296,24 @@ struct Predictor::Trunk {
 };
 
 Predictor::Predictor(const ModelFile & m, ggml_backend_t backend)
-    : trunk_(std::make_unique<Trunk>(m, backend)), swap_(m.str("maai-vap.head") != "vap") {
+    : Predictor(std::vector<std::pair<const ModelFile *, ggml_backend_t>>{{&m, backend}}) {}
+
+Predictor::Predictor(const std::vector<std::pair<const ModelFile *, ggml_backend_t>> & models) {
+    if (models.empty()) throw Error(Fault::InvalidArgument, "a MaAI VAP stream needs a model");
+    const ModelFile & m = *models.front().first;
+    ggml_backend_t backend = models.front().second;
     const std::string size = m.str("maai-vap.size");
     teacher_ = size == "large";
-    if (size == "small") encoders_.push_back(make_cpc(m, backend));
-    if (size == "medium" || size == "medium+") encoders_.push_back(make_mimi(m, backend));
-    if (size == "medium+") encoders_.push_back(make_nemotron(m, backend));
+    Heads heads;
+    for (auto [file, device] : models) {
+        if (file != &m) check_shared(m, backend, *file, device);
+        heads.push_back(file);
+        trunks_.push_back(std::make_unique<Trunk>(*file, device));
+        swap_.push_back(file->str("maai-vap.head") != "vap");
+    }
+    if (size == "small") encoders_.push_back(make_cpc(heads, backend));
+    if (size == "medium" || size == "medium+") encoders_.push_back(make_mimi(heads, backend));
+    if (size == "medium+") encoders_.push_back(make_nemotron(heads, backend));
     if (teacher_) {
         encoders_.push_back(make_voxtral(m, backend));
         const std::vector<float> silence(m.size("maai-vap.frame_samples"));
@@ -256,8 +322,10 @@ Predictor::Predictor(const ModelFile & m, ggml_backend_t backend)
 }
 
 Predictor::Predictor(const ModelFile & m, ggml_backend_t backend, const std::vector<float> & prefix)
-    : trunk_(std::make_unique<Trunk>(m, backend)), teacher_(m.str("maai-vap.size") == "large"), swap_(m.str("maai-vap.head") != "vap") {
-    const size_t width = 2 * trunk_->d;
+    : teacher_(m.str("maai-vap.size") == "large") {
+    trunks_.push_back(std::make_unique<Trunk>(m, backend));
+    swap_.push_back(m.str("maai-vap.head") != "vap");
+    const size_t width = 2 * trunks_.front()->d;
     if (prefix.size() != width * (teacher_ ? m.u32("maai-vap.voxtral.n_left") : 0)) {
         throw Error(Fault::InvalidArgument, "wrong number of VAP prefix features; regenerate the reference dump");
     }
@@ -266,20 +334,38 @@ Predictor::Predictor(const ModelFile & m, ggml_backend_t backend, const std::vec
 
 Predictor::~Predictor() = default;
 
-std::vector<float> Predictor::encode(const float * a, const float * b) {
+std::vector<std::vector<float>> Predictor::encode_all(const float * a, const float * b) {
     if (encoders_.empty()) throw Error(Fault::InvalidArgument, "this VAP check takes reference features, not audio");
-    if (swap_) std::swap(a, b);
-    auto x = encoders_.front()->step(a, b);
-    if (encoders_.size() == 2) {
-        auto y = encoders_[1]->step(a, b);
-        for (size_t i = 0; i < x.size(); ++i) x[i] += y[i];
+    std::vector<std::vector<float>> x;
+    for (auto & encoder : encoders_) {
+        auto y = encoder->step(a, b);
+        if (x.empty()) {
+            x = std::move(y);
+        } else {
+            for (size_t k = 0; k < x.size(); ++k) for (size_t i = 0; i < x[k].size(); ++i) x[k][i] += y[k][i];
+        }
     }
-    if (!teacher_) for (float & value : x) value = std::max(value, 0.0f);
+    for (size_t k = 0; k < x.size(); ++k) {
+        if (!teacher_) for (float & value : x[k]) value = std::max(value, 0.0f);
+        // Each speaker's features depend on that speaker's audio alone, so the listener models swap them.
+        if (swap_[k]) std::rotate(x[k].begin(), x[k].begin() + x[k].size() / 2, x[k].end());
+    }
     return x;
 }
 
+std::vector<float> Predictor::encode(const float * a, const float * b) {
+    return encode_all(a, b).front();
+}
+
+std::vector<Prediction> Predictor::predict_all(const float * a, const float * b) {
+    const auto x = encode_all(a, b);
+    std::vector<Prediction> out;
+    for (size_t k = 0; k < x.size(); ++k) out.push_back(trunks_[k]->run(x[k], nullptr));
+    return out;
+}
+
 Prediction Predictor::predict(const std::vector<float> & encoded, std::vector<float> * logits) {
-    return trunk_->run(encoded, logits);
+    return trunks_.front()->run(encoded, logits);
 }
 
 }  // namespace maai_vap

@@ -111,8 +111,8 @@ using Tensor = ggml_tensor *;
 
 class Nemotron final : public Encoder {
 public:
-    Nemotron(const ModelFile & m, ggml_backend_t backend)
-        : m_(m), backend_(backend), c_(m), front_(m, prefix, false),
+    Nemotron(const Heads & heads, ggml_backend_t backend)
+        : m_(*heads.front()), heads_(heads), backend_(backend), c_(m_), front_(m_, prefix, false),
           alloc_(ggml_gallocr_new(ggml_backend_get_default_buffer_type(backend)), ggml_gallocr_free),
           state_(ggml_init({ggml_tensor_overhead() * (3 + 3 * (size_t) c_.layers), nullptr, true}), ggml_free),
           mask_(c_.window, -std::numeric_limits<float>::infinity()) {
@@ -121,7 +121,7 @@ public:
         // speaker starts with that state, then the graph shifts each cache by one position per prediction.
         std::vector<std::pair<Tensor, Tensor>> initial;
         auto cache = [&](const std::string & name) {
-            Tensor src = m.tensor(name);
+            Tensor src = m_.tensor(name);
             Tensor dst = ggml_new_tensor_4d(state_.get(), GGML_TYPE_F32, src->ne[0], src->ne[1], src->ne[2], 2);
             initial.emplace_back(src, dst);
             return dst;
@@ -138,16 +138,16 @@ public:
             for (int b = 0; b < 2; ++b) ggml_backend_tensor_set(dst, data.data(), b * ggml_nbytes(src), ggml_nbytes(src));
         }
 
-        const int padding = c_.padding + (int) m.u32("maai-vap.input_delay_samples");
+        const int padding = c_.padding + (int) m_.u32("maai-vap.input_delay_samples");
         for (auto & x : samples_) x.resize(padding + front_.hop_length() + 1280);
         mel_ = graph_.input(std::vector<float>(2 * 128 * 8), 1, 128, 8, 2);
         mask_.back() = 0.0f;
         bias_ = graph_.input(mask_, c_.window);
-        output_ = project(subsample());
-        graph_.output(output_);
+        outputs_ = project(subsample());
+        for (Tensor output : outputs_) graph_.output(output);
     }
 
-    std::vector<float> step(const float * a, const float * b) override {
+    std::vector<std::vector<float>> step(const float * a, const float * b) override {
         // Encoder frame t+1 reads log-mel frames 8t+1 through 8t+8. The saved tail includes one extra hop
         // before the padded signal so that all eight FFT windows fit, even across a chunk boundary.
         std::vector<double> mel(2 * 8 * 128);
@@ -169,12 +169,15 @@ public:
             graph_.compute_again(backend_);
         }
         past_ = std::min(past_ + 1, c_.window - 1);
-        return Graph::read(output_);
+        std::vector<std::vector<float>> out;
+        for (Tensor output : outputs_) out.push_back(Graph::read(output));
+        return out;
     }
 
 private:
     struct History { Tensor keys, values, conv; };
     const ModelFile & m_;
+    Heads heads_;
     ggml_backend_t backend_;
     Config c_;
     NemoFrontend front_;
@@ -190,13 +193,16 @@ private:
     bool ready_ = false;
     Graph graph_{8192};
     ggml_context * ctx_ = graph_.ctx();
-    Tensor mel_, bias_, output_;
+    Tensor mel_, bias_;
+    std::vector<Tensor> outputs_;
 
     // Keeping products in F32 raises the projection SNR from 55 to 111 dB on Metal (jp_kyoto MC,
     // 76 frames of MaAI's example, M5, 2026-12-24). The two channels share each matrix product.
-    Tensor linear(Tensor x, const std::string & name, bool bias = false) {
-        Tensor y = mul_mat_f32_activations(ctx_, m_.tensor(name + ".weight"), x);
-        return bias ? ggml_add(ctx_, y, m_.tensor(name + ".bias")) : y;
+    Tensor linear(Tensor x, const std::string & name, bool bias = false) { return linear(x, name, bias, m_); }
+
+    Tensor linear(Tensor x, const std::string & name, bool bias, const ModelFile & f) {
+        Tensor y = mul_mat_f32_activations(ctx_, f.tensor(name + ".weight"), x);
+        return bias ? ggml_add(ctx_, y, f.tensor(name + ".bias")) : y;
     }
 
     Tensor norm(Tensor x, const std::string & name) {
@@ -283,29 +289,35 @@ private:
         return ggml_add(ctx_, x, linear(y, p + "conv.pointwise_conv2"));
     }
 
-    Tensor project(Tensor x) {
-        Tensor weights = ggml_soft_max(ctx_, m_.tensor("layer_logits.nemotron"));
-        auto mix = [&](int i) {
-            Tensor weight = ggml_view_1d(ctx_, weights, 1, i * sizeof(float));
-            return ggml_mul(ctx_, ggml_norm(ctx_, x, c_.eps), weight);
-        };
-        Tensor sum = mix(0);
+    /** Each model's mix of the normalized outputs of the subsampling and every block, projected. */
+    std::vector<Tensor> project(Tensor x) {
+        std::vector<Tensor> layers{ggml_norm(ctx_, x, c_.eps)};
         for (int i = 0; i < c_.layers; ++i) {
             const std::string p = layer(i);
             x = feed_forward(x, p, "feed_forward1");
             x = attend(x, p, history_[i]);
             x = convolve(x, p, history_[i].conv);
             x = norm(feed_forward(x, p, "feed_forward2"), p + "norm_out");
-            sum = ggml_add(ctx_, sum, mix(i + 1));
+            layers.push_back(ggml_norm(ctx_, x, c_.eps));
         }
-        return linear(sum, "proj.nemotron", true);
+        std::vector<Tensor> out;
+        for (const ModelFile * head : heads_) {
+            Tensor weights = ggml_soft_max(ctx_, head->tensor("layer_logits.nemotron"));
+            Tensor sum = nullptr;
+            for (size_t i = 0; i < layers.size(); ++i) {
+                Tensor y = ggml_mul(ctx_, layers[i], ggml_view_1d(ctx_, weights, 1, i * sizeof(float)));
+                sum = sum ? ggml_add(ctx_, sum, y) : y;
+            }
+            out.push_back(linear(sum, "proj.nemotron", true, *head));
+        }
+        return out;
     }
 };
 
 }  // namespace
 
-std::unique_ptr<Encoder> make_nemotron(const ModelFile & m, ggml_backend_t backend) {
-    return std::make_unique<Nemotron>(m, backend);
+std::unique_ptr<Encoder> make_nemotron(const Heads & heads, ggml_backend_t backend) {
+    return std::make_unique<Nemotron>(heads, backend);
 }
 
 }  // namespace maai_vap

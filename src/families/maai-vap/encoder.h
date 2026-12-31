@@ -1,36 +1,43 @@
 #pragma once
 
 #include <memory>
+#include <string>
 #include <vector>
 
 #include "model-file.h"
 
 namespace maai_vap {
 
-/** A pair of synchronized streams with state kept for one conversation. */
+/**
+ * A pair of synchronized streams with state kept for one conversation. The encoder computes with the weights of its
+ * first model and projects for each of its models, whose shared weights are the same.
+ */
 class Encoder {
 public:
     virtual ~Encoder() = default;
-    /** Takes 1,280 samples from each speaker and gives the two projected vectors in channel order. */
-    virtual std::vector<float> step(const float * a, const float * b) = 0;
+    /** Takes 1,280 samples from each speaker and gives each model's two projected vectors in channel order. */
+    virtual std::vector<std::vector<float>> step(const float * a, const float * b) = 0;
 };
 
+/** The models an encoder projects for, the one whose shared weights it computes with first. */
+using Heads = std::vector<const ModelFile *>;
+
 /** Starts the cpc encoder with empty history. */
-std::unique_ptr<Encoder> make_cpc(const ModelFile & m, ggml_backend_t backend);
+std::unique_ptr<Encoder> make_cpc(const Heads & heads, ggml_backend_t backend);
 /** Checks the cpc configuration and appends its weights and projection. */
 void cpc_tensors(const ModelFile & m, std::vector<TensorSpec> & t);
 
 /** Starts the mimi encoder with empty history. */
-std::unique_ptr<Encoder> make_mimi(const ModelFile & m, ggml_backend_t backend);
+std::unique_ptr<Encoder> make_mimi(const Heads & heads, ggml_backend_t backend);
 /** Checks the mimi configuration and appends its weights and projection. */
 void mimi_tensors(const ModelFile & m, std::vector<TensorSpec> & t);
 
 /** Starts the nemotron encoder with empty history. */
-std::unique_ptr<Encoder> make_nemotron(const ModelFile & m, ggml_backend_t backend);
+std::unique_ptr<Encoder> make_nemotron(const Heads & heads, ggml_backend_t backend);
 /** Checks the nemotron configuration and appends its weights and projection. */
 void nemotron_tensors(const ModelFile & m, std::vector<TensorSpec> & t);
 
-/** Starts the voxtral encoder with empty history. */
+/** Starts the voxtral encoder with empty history, for one model. */
 std::unique_ptr<Encoder> make_voxtral(const ModelFile & m, ggml_backend_t backend);
 /** Checks the voxtral configuration and appends its weights and projection. */
 void voxtral_tensors(const ModelFile & m, std::vector<TensorSpec> & t);

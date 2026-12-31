@@ -21,12 +21,12 @@ inline bool verify_nemotron(const ModelFile & m, ggml_backend_t backend, const s
     if (wanted.shape != std::vector<int64_t>{frames, 2, m.size("maai-vap.dim")} || wanted.f32.empty()) {
         throw std::runtime_error(dump + "/nemotron.npy must hold two float32 projections per full frame");
     }
-    auto enc = maai_vap::make_nemotron(m, backend);
+    auto enc = maai_vap::make_nemotron({&m}, backend);
     std::vector<float> actual;
     actual.reserve(wanted.f32.size());
     for (int64_t i = 0; i < frames; ++i) {
         const float * a = audio.f32.data() + i * step;
-        const auto projected = enc->step(a, a + n);
+        const auto projected = enc->step(a, a + n).front();
         actual.insert(actual.end(), projected.begin(), projected.end());
     }
     const Diff d = compare(actual, wanted.f32);

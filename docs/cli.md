@@ -561,7 +561,7 @@ how to update it (run the installer, or pull and build again). Without the netwo
 ```
 speech serve [MODEL...] [--open] [--host 127.0.0.1] [--port 8080] [--cors-origin ORIGIN|*]...
              [--add-voice NAME=FILE]... [--device NAME] [--threads N] [--no-warmup] [request options]
-speech worker MODEL [--add-voice NAME=FILE]... [--device NAME] [--threads N] [--no-warmup] [request options]
+speech worker MODEL [--add-voice NAME=FILE]... [--with MODEL]... [--device NAME] [--threads N] [--no-warmup] [request options]
 ```
 
 [server.md](server.md) and [worker.md](worker.md) describe them. `speech serve` takes one model of each task: a

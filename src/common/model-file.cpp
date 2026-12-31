@@ -3,6 +3,7 @@
 #include <algorithm>
 #include <cctype>
 #include <climits>
+#include <cmath>
 #include <cstdio>
 #include <cstring>
 #include <filesystem>
@@ -166,6 +167,53 @@ ModelFile::ModelFile(const std::string & path, const Layout & layout, const std:
 ModelFile::ModelFile(const std::string & path, const Layout & layout)
     : path_(path), architecture_(layout.architecture), remedy_(layout.remedy) {
     open(layout);
+}
+
+ModelFile::ModelFile(const std::string & path, ggml_backend_t backend, const Layout & layout, const ModelFile & lender,
+                     const std::function<bool(const ModelFile & file, const std::string & name)> & borrow)
+    : path_(path), architecture_(layout.architecture), remedy_(layout.remedy) {
+    open(layout);
+    std::vector<std::string> borrowed;
+    for (int64_t i = 0; i < gguf_get_n_tensors(gguf_.get()); i++) {
+        const std::string name = gguf_get_tensor_name(gguf_.get(), i);
+        if (borrow(*this, name)) borrowed.push_back(name);
+    }
+    allocate([&](const std::string & name) {
+        return std::find(borrowed.begin(), borrowed.end(), name) == borrowed.end() ? backend : nullptr;
+    });
+    load();
+    std::unique_ptr<FILE, decltype(&std::fclose)> f(open_file(path_, "rb"), &std::fclose);
+    if (!f) throw Error(Fault::Io, "cannot open " + path_);
+    for (const std::string & name : borrowed) {
+        ggml_tensor * theirs = lender.tensor(name);
+        const ggml_tensor * mine = ggml_get_tensor(ctx_.get(), name.c_str());
+        auto refuse = [&](const std::string & why) {
+            throw Error(Fault::InvalidArgument, path_ + " cannot take " + name + " from " + lender.path_ + ": " + why + "; load it on its own");
+        };
+        if (theirs->type != mine->type || !ggml_are_same_shape(theirs, mine)) refuse("they differ in type or shape");
+        const size_t n = ggml_nbytes(theirs), span = std::min<size_t>(n, 4096);
+        const int64_t id = gguf_find_tensor(gguf_.get(), name.c_str());
+        for (size_t at : {size_t(0), n - span}) {
+            std::vector<uint8_t> file(span), held(span);
+            if (!seek_file(f.get(), gguf_get_data_offset(gguf_.get()) + gguf_get_tensor_offset(gguf_.get(), id) + at) ||
+                std::fread(file.data(), 1, span, f.get()) != span) {
+                throw file_error("cannot read the tensor " + name + " of " + path_ + "; the file is shorter than its header says");
+            }
+            ggml_backend_tensor_get(theirs, held.data(), at, span);
+            bool same = file == held;
+            if (!same && theirs->type == GGML_TYPE_F32) {
+                same = true;
+                for (size_t i = 0; i + 4 <= span; i += 4) {
+                    float u, v;
+                    std::memcpy(&u, file.data() + i, 4);
+                    std::memcpy(&v, held.data() + i, 4);
+                    same &= std::fabs(u - v) <= 1e-6f * std::max(1.0f, std::fabs(u));
+                }
+            }
+            if (!same) refuse("their values differ");
+        }
+        by_name_.emplace(name, theirs);
+    }
 }
 
 ModelFile::ModelFile(const ModelFile & source, ggml_backend_t backend, const std::function<bool(const std::string & name)> & keep)

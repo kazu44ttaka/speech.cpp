@@ -4,7 +4,7 @@ This page describes `speech worker`, a process that another program starts to sp
 or hold conversations, as [ASIST](https://github.com/nyosegawa/asist) does, and the protocol it speaks.
 
 ```
-speech worker MODEL [--add-voice NAME=FILE]... [--device NAME] [--threads N] [--no-warmup] [request options]
+speech worker MODEL [--add-voice NAME=FILE]... [--with MODEL]... [--device NAME] [--threads N] [--no-warmup] [request options]
 ```
 
 ```sh
@@ -168,6 +168,16 @@ out {"type":"end","id":"t","frames":1}
 
 Each complete 80 ms gives one [prediction](models/maai-vap.md#reading-a-prediction), independent of chunk
 boundaries. The last partial frame gives none. `cancel` stops the stream.
+
+`--with` adds another MaAI model of the same size, such as a nodding or backchannel model, to every turn-taking
+stream, on the encoders of MODEL: they run once for all the models, as the C API's `speech_turn_start_group()` runs
+them, and each added model takes the encoders' weights from MODEL rather than holding a copy of its own. `ready` lists the added models' information in `with`, and each `prediction` gives every model's frame in
+`frames`, MODEL's first, beside `frame`, MODEL's. A stream whose models cannot share MODEL's encoders, of another
+size or with other encoder weights, ends with an error that names the model.
+
+```sh
+speech worker vap_v3_medium_mc_jp.gguf --with vap_nod_para_v3_medium_mc_jp.gguf --with vap_bc_type_v3_medium_jp.gguf
+```
 
 ## What each model does
 

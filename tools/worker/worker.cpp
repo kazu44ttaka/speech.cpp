@@ -178,6 +178,9 @@ struct Talking {
     const Cancellation & cancellation;
     uint64_t frames = 0, samples = 0;
     std::vector<int16_t> pcm;
+    /** The frames of a group's models so far in the current 80 ms, and how many models the group has. */
+    std::vector<std::string> group;
+    size_t models = 1;
 };
 
 int on_frame(const float * s, size_t n, const char * text, void * user_data) {
@@ -219,13 +222,38 @@ speech_status dialogue(Inbox & inbox, const Job & job, speech_request * request,
     return s == SPEECH_OK ? check(speech_dialogue_end(stream.get())) : s;
 }
 
-speech_status predict(Inbox & inbox, const Job & job, speech_request * request, Talking & talking, int rate) {
+/** Writes one prediction for each 80 ms of a group, once its last model's frame arrives: `frame` is the first model's. */
+int on_group_prediction(size_t index, const speech_turn_frame * frame, void * user_data) {
+    Talking & t = *static_cast<Talking *>(user_data);
+    t.group.push_back(turn_frame_json(*frame));
+    if (index + 1 == t.models) {
+        std::string frames;
+        for (const std::string & f : t.group) frames += (frames.empty() ? "" : ",") + f;
+        t.protocol.line("{\"type\":\"prediction\",\"id\":" + json_string(t.id) + ",\"seq\":" + std::to_string(t.frames++) +
+                        ",\"frame\":" + t.group.front() + ",\"frames\":[" + frames + "]}");
+        t.group.clear();
+    }
+    return t.cancellation.cancelled() ? 1 : 0;
+}
+
+speech_status predict(Inbox & inbox, const Job & job, speech_request * request, const std::vector<Model> & with, Talking & talking, int rate) {
     if (job.sample_rate != rate) {
         throw Failure(speech_status_name(SPEECH_ERROR_INVALID_ARGUMENT), "sample_rate",
                       "turn_taking takes interleaved stereo PCM at " + std::to_string(rate) + " Hz; give both speakers at that rate");
     }
     speech_turn * raw = nullptr;
-    check(speech_turn_start(request, on_prediction, &talking, &raw));
+    if (with.empty()) {
+        check(speech_turn_start(request, on_prediction, &talking, &raw));
+    } else {
+        std::vector<Request> others;
+        std::vector<const speech_request *> requests{request};
+        for (const Model & m : with) {
+            others.push_back(new_request(m.get()));
+            requests.push_back(others.back().get());
+        }
+        talking.models = requests.size();
+        check(speech_turn_start_group(requests.data(), requests.size(), on_group_prediction, &talking, &raw));
+    }
     const std::unique_ptr<speech_turn, decltype(&speech_turn_free)> stream(raw, speech_turn_free);
     const speech_status s = hear(inbox, job, talking.cancellation, [&](const std::vector<int16_t> & pcm) {
         std::vector<float> a(pcm.size() / 2), b(pcm.size() / 2);
@@ -238,7 +266,8 @@ speech_status predict(Inbox & inbox, const Job & job, speech_request * request, 
     return s == SPEECH_OK ? check(speech_turn_end(stream.get())) : s;
 }
 
-void converse(Inbox & inbox, Protocol & protocol, speech_model * model, const speech_model_info * info, const Job & job) {
+void converse(Inbox & inbox, Protocol & protocol, speech_model * model, const std::vector<Model> & with, const speech_model_info * info,
+              const Job & job) {
     Cancellation cancellation;
     if (!inbox.start(job, &cancellation)) return;
     Talking talking{protocol, job.id, cancellation};
@@ -247,7 +276,7 @@ void converse(Inbox & inbox, Protocol & protocol, speech_model * model, const sp
         const Request request = new_request(model);
         apply_options(request.get(), job.options);
         const bool predicting = job.kind == Job::Kind::Predict;
-        const speech_status s = predicting ? predict(inbox, job, request.get(), talking, speech_model_info_sample_rate(info))
+        const speech_status s = predicting ? predict(inbox, job, request.get(), with, talking, speech_model_info_sample_rate(info))
                                            : dialogue(inbox, job, request.get(), talking);
         if (s == SPEECH_CANCELLED) {
             terminal = cancelled_line(job.id);
@@ -312,6 +341,22 @@ int run_worker(const CommandLine & line, FILE * out) {
     const Model model = load_model(path, loading);
     const ModelInfo info = model_info(model.get());
     const speech_model_info * m = info.get();
+    // The models of --with run in each turn-taking stream with MODEL, sharing its encoders.
+    std::vector<Model> with;
+    std::string with_json;
+    for (const std::string & other : line.values("--with")) {
+        if (task != SPEECH_TASK_TURN_TAKING) {
+            throw Failure(speech_status_name(SPEECH_ERROR_INVALID_ARGUMENT), "with", "--with adds models to a turn-taking model's streams; " + path +
+                                                                                       " is not one");
+        }
+        // Each takes MODEL's encoders' weights, which the stream runs them on, rather than holding a copy of its own.
+        const LoadParams params = load_params(without_voices(loading));
+        check(speech_load_params_set_share(params.get(), model.get()));
+        speech_model * raw = nullptr;
+        check(speech_model_load(model_file(other).c_str(), params.get(), &raw));
+        with.emplace_back(raw, speech_model_free);
+        with_json += (with_json.empty() ? "" : ",") + std::string(speech_model_info_json(model_info(with.back().get()).get()));
+    }
     for (const RequestOption & o : line.options) {
         if (!speech_model_info_takes(m, o.option)) {
             throw Failure(speech_status_name(SPEECH_ERROR_UNSUPPORTED), speech_option_name(o.option),
@@ -322,7 +367,8 @@ int run_worker(const CommandLine & line, FILE * out) {
     const std::vector<RequestOption> defaults = defaults_for(model.get(), line.options);
     const std::string defaults_json = options_json(defaults);
     protocol.line("{\"type\":\"ready\",\"protocol\":" + std::to_string(kProtocol) + ",\"version\":" + json_string(speech_version()) +
-                  ",\"defaults\":" + defaults_json + ",\"model\":" + speech_model_info_json(m) + "}");
+                  ",\"defaults\":" + defaults_json + ",\"model\":" + speech_model_info_json(m) +
+                  (with.empty() ? "" : ",\"with\":[" + with_json + "]") + "}");
     std::fprintf(stderr, "speech worker: %s on %s, ready\n", speech_model_info_name(m), speech_model_info_device(m));
     if (!defaults.empty()) std::fprintf(stderr, "speech worker: by default %s\n", options_text(defaults).c_str());
 
@@ -338,7 +384,7 @@ int run_worker(const CommandLine & line, FILE * out) {
             case Job::Kind::Transcribe: recognize(inbox, protocol, model.get(), m, job); break;
             case Job::Kind::Enhance: enhance(inbox, protocol, model.get(), job); break;
             case Job::Kind::Predict:
-            case Job::Kind::Converse: converse(inbox, protocol, model.get(), m, job); break;
+            case Job::Kind::Converse: converse(inbox, protocol, model.get(), with, m, job); break;
             default: add_voice(inbox, model.get(), job); break;
         }
     }
@@ -372,6 +418,8 @@ Command worker_command() {
         device_flag("auto (the first GPU, or the CPU without one), gpu, cpu or a name `speech devices` lists"),
         threads_flag(),
         no_warmup_flag(),
+        {"--with", "MODEL", true, "another MaAI turn-taking model to run in each stream with MODEL, on MODEL's encoders and their\n"
+                                  "weights; each prediction gives every model's frame in `frames`, MODEL's first"},
     };
     c.request_options = true;
     c.model = ModelKind::Any;

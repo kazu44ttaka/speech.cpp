@@ -85,6 +85,29 @@ the application takes them from these fields, as it takes the clusters' names an
 [`vap_bc_type_jp`](https://huggingface.co/maai-kyoto/vap_bc_type_jp), and needs local conversion, for example
 `vap_nod_para_v3_medium_mc_jp` or `vap_bc_type_v3_medium_jp`.
 
+## Running several models together
+
+MaAI's v3 checkpoints of one size share their encoders' weights: Mimi and Nemotron as published, and CPC but for
+its last downsampling. A turn-taking stream of several models, through `speech_turn_start_group()` or the worker's
+`--with`, runs the shared part of the encoders once and gives each model's frames as a stream of its own would. A model
+loaded with `speech_load_params_set_share()`, as each of the worker's `--with` is, takes those weights from another
+rather than holding a copy: the shared part is most of a file of medium+, 2.4 GB of 2.7 GB in F32. MaAI's
+`MaaiMultiple` shares encoders between its v2 models only, and runs each v3 model's encoders anew.
+
+On 30 s of MaAI's Japanese example (Core Ultra 9 275HX and RTX 5070 Ti Laptop GPU over Vulkan, worker, 2026-12-31):
+
+| Models | Device | Each in its own stream | Together |
+|---|---|---|---|
+| VAP, nod_timing, nod_para and bc_type, medium, F32 | CPU | 19.1 s | 7.6 s |
+| the same | GPU | 10.0 s | 4.8 s |
+| VAP and nod_timing, medium+, F32 | CPU | 43.2 s | 23.7 s |
+| the same, Nemotron in Q8_0 | CPU | 26.0 s | 14.1 s |
+| the same, Nemotron in Q8_0 | GPU | 9.4 s | 5.6 s |
+
+Every frame of every model was the same together as alone. VAP, nod_para and bc_type in medium+ together, with the
+worker's `--with`, take 26.0 s against 61.1 s apart in F32 on the CPU, at a peak of 3.24 GiB against 8.10 GiB for the
+three processes, and 16.4 against 35.1 s in Q8_0, at 1.64 against 3.31 GiB.
+
 ## Downloading Kyoto Japanese models
 
 The first use of a catalog name downloads one [converted GGUF](https://huggingface.co/sakasegawa/vap_jp_kyoto-GGUF).

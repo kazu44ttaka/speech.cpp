@@ -82,6 +82,14 @@ public:
     /** Opens and checks the file as above and loads no tensor, for a reader of its metadata alone. */
     ModelFile(const std::string & path, const Layout & layout);
     /**
+     * Opens and checks the file as above, then takes from `lender` each tensor that `borrow` names, given this file
+     * opened, and loads the rest onto `backend`. A borrowed tensor is checked to have the file's type and shape and,
+     * at each end, its values, to within 1e-6 of their size for F32, and is not read from the file. `lender` must be on
+     * `backend`'s device and outlive this file.
+     */
+    ModelFile(const std::string & path, ggml_backend_t backend, const Layout & layout, const ModelFile & lender,
+              const std::function<bool(const ModelFile & file, const std::string & name)> & borrow);
+    /**
      * A copy onto `backend` of the loaded tensors of `source` whose names `keep` accepts, read from the backend that
      * holds them and not from the file, which may have changed or gone since `source` read it. It shares the metadata of
      * `source`.

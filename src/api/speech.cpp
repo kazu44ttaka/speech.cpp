@@ -81,7 +81,7 @@ const Family families[] = {
     {SPEECH_TASK_ENHANCEMENT, semamba::layout, describe_semamba, load_semamba, nullptr},
 #endif
 #ifdef SPEECH_FAMILY_MAAI_VAP
-    {SPEECH_TASK_TURN_TAKING, maai_vap::layout, describe_maai_vap, load_maai_vap, nullptr},
+    {SPEECH_TASK_TURN_TAKING, maai_vap::layout, describe_maai_vap, load_maai_vap, nullptr, load_maai_vap_sharing},
 #endif
 #ifdef SPEECH_FAMILY_HARU
     {SPEECH_TASK_DIALOGUE, haru::model_layout, describe_haru, load_haru, make_haru_voice},
@@ -531,6 +531,14 @@ speech_status speech_load_params_set_warmup(speech_load_params * params, int war
     });
 }
 
+speech_status speech_load_params_set_share(speech_load_params * params, const speech_model * model) {
+    return guarded([&] {
+        require(params, "params");
+        params->share = model;
+        return SPEECH_OK;
+    });
+}
+
 speech_status speech_model_load(const char * path, const speech_load_params * params, speech_model ** model) {
     if (model) *model = nullptr;
     return guarded([&] {
@@ -543,7 +551,20 @@ speech_status speech_model_load(const char * path, const speech_load_params * pa
         ggml_backend_dev_t device = find_device(p.device);
         const int threads = p.threads > 0 ? p.threads : default_threads();
         m->backend.reset(start_device(device, threads));
-        m->engine = m->file->family->load(path, m->backend.get(), threads);
+        if (const speech_model * lender = p.share) {
+            const Family & family = *m->file->family;
+            if (&family != lender->file->family || !family.load_sharing) {
+                throw ApiError(SPEECH_ERROR_INVALID_ARGUMENT, m->file->identity.name + " shares no weights with " + lender->file->identity.name +
+                               "; load it on its own", "share");
+            }
+            if (ggml_backend_dev_name(device) != lender->device) {
+                throw ApiError(SPEECH_ERROR_INVALID_ARGUMENT, "the weights of " + lender->file->identity.name + " are on " + lender->device +
+                               ", not " + ggml_backend_dev_name(device) + "; load both on one device", "share");
+            }
+            m->engine = family.load_sharing(path, m->backend.get(), threads, *lender->engine);
+        } else {
+            m->engine = m->file->family->load(path, m->backend.get(), threads);
+        }
         m->device = ggml_backend_dev_name(device);
         m->threads = ggml_backend_dev_type(device) == GGML_BACKEND_DEVICE_TYPE_CPU || m->engine->computes_on_cpu() ? threads : 0;
         if (p.warmup) m->engine->warm_up();

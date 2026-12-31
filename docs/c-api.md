@@ -401,6 +401,16 @@ Repeat the push for each piece of audio before ending. Each complete frame gives
 [prediction](models/maai-vap.md#reading-a-prediction). The callback may return nonzero to stop the stream.
 Copy any values you need before it returns. Free the stream before the model.
 
+Several MaAI models of one size, such as VAP, a nodding model and the backchannel type model, can run on one pair of
+channels with `speech_turn_start_group()`, which runs their encoders once for all of them. Its callback receives each
+model's frame with the model's index in the requests, in order, for each 80 ms; the push, end and free are those of one
+model's stream. The models must be loaded on one device, and their encoders must hold the same weights: a model that
+cannot share the first one's encoders gives `SPEECH_ERROR_INVALID_ARGUMENT`, naming it.
+
+Each model loaded on its own holds a copy of those encoders' weights, 2.4 GB for medium+ in F32. To hold one copy,
+load the first model, then each other with `speech_load_params_set_share()` naming the first: a model loaded so takes
+the weights the two hold alike and loads only its own, and is freed before the first.
+
 ## Conversations
 
 A conversation holds a dialogue model, such as Haru, which listens and speaks at once: the program gives what the model

@@ -310,12 +310,12 @@ public:
     virtual bool push(const float * samples, size_t n) = 0;
 };
 
-/** The paired frames of a turn-taking stream, at the model's rate. */
+/** The paired frames of a turn-taking stream, at the model's rate, for one model or for a group of them. */
 class TurnStream {
 public:
     virtual ~TurnStream() = default;
-    /** Predicts from the next complete frame of both speakers. */
-    virtual speech_turn_frame predict(const float * a, const float * b) = 0;
+    /** Predicts from the next complete frame of both speakers, a frame for each model of the stream in its order. */
+    virtual std::vector<speech_turn_frame> predict(const float * a, const float * b) = 0;
 };
 
 /** Where a conversation passes each frame: its audio and its text; false to stop. */
@@ -399,8 +399,14 @@ public:
      */
     virtual std::unique_ptr<DialogueStream> start_dialogue(const RequestValues & values, DialogueSink sink);
 
-    /** Starts a new pair of synchronized channels with empty history. */
-    virtual std::unique_ptr<TurnStream> start_turn() { throw std::logic_error("this engine does not predict turn taking"); }
+    /**
+     * Starts a new pair of synchronized channels with empty history, for this model and then `others`, engines of the
+     * same family, whose shared parts the stream computes once.
+     */
+    virtual std::unique_ptr<TurnStream> start_turn(const std::vector<Engine *> & others) {
+        (void) others;
+        throw std::logic_error("this engine does not predict turn taking");
+    }
 
     /**
      * Adds a voice from a voice file or a WAVE file under a name the C API has checked is new, and returns what the
@@ -456,6 +462,8 @@ std::unique_ptr<Engine> load_semamba(const std::string & path, ggml_backend_t ba
 
 FamilyInfo describe_maai_vap(const std::shared_ptr<const ModelFile> & file);
 std::unique_ptr<Engine> load_maai_vap(const std::string & path, ggml_backend_t backend, int threads);
+/** Loads a MaAI model on the encoders' weights of `lender`, a MaAI model of its size. */
+std::unique_ptr<Engine> load_maai_vap_sharing(const std::string & path, ggml_backend_t backend, int threads, Engine & lender);
 
 FamilyInfo describe_haru(const std::shared_ptr<const ModelFile> & file);
 std::unique_ptr<Engine> load_haru(const std::string & path, ggml_backend_t backend, int threads);

@@ -28,6 +28,8 @@ struct Family {
     FamilyInfo (*describe)(const std::shared_ptr<const ModelFile> & file);
     std::unique_ptr<Engine> (*load)(const std::string & path, ggml_backend_t backend, int threads);
     void (*make_voice)(const std::string & model_path, const VoiceRecipe & recipe, const std::string & voice_path, ggml_backend_t backend);
+    /** Loads a model on the weights it holds alike with `lender`'s, or nullptr for a family whose models share none. */
+    std::unique_ptr<Engine> (*load_sharing)(const std::string & path, ggml_backend_t backend, int threads, Engine & lender) = nullptr;
 };
 
 /** The family of the model file at `path`, by its general.architecture; an architecture no family has throws. */
@@ -73,6 +75,8 @@ struct speech_load_params {
     /** 0 for the library's default. */
     int threads = 0;
     bool warmup = false;
+    /** The model whose weights a load takes, or nullptr. */
+    const speech_model * share = nullptr;
 };
 
 struct speech_model_info {

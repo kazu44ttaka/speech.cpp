@@ -1037,6 +1037,15 @@ SPEECH_API speech_status speech_quantize(const char * model_path, const char * t
 typedef struct speech_model speech_model;
 
 /**
+ * Has a model loaded with these parameters take from `model`, already loaded, the weights the two hold alike rather
+ * than load them again: of two MaAI turn-taking models of one size, the encoders' weights that every MaAI checkpoint of
+ * that size holds. They are checked against the file, and the load fails with SPEECH_ERROR_INVALID_ARGUMENT when they
+ * differ, when the two are of other families or sizes, or when the parameters name another device than `model`'s.
+ * NULL takes nothing. Free a model loaded so before `model`. Added in 4.10.
+ */
+SPEECH_API speech_status speech_load_params_set_share(speech_load_params * params, const speech_model * model);
+
+/**
  * Loads the model file at `path`, which holds every part of the model, its codec included, on the device that the
  * parameters name, or with the defaults when `params` is NULL. The file's general.architecture chooses the family. On
  * success `*model` is a model that speech_model_free() frees; on failure it is NULL.
@@ -1657,6 +1666,23 @@ typedef int (*speech_turn_callback)(const speech_turn_frame * frame, void * user
  * A model of another task gives SPEECH_ERROR_UNSUPPORTED. Added in 4.9.
  */
 SPEECH_API speech_status speech_turn_start(const speech_request * request, speech_turn_callback on_frame, void * user_data, speech_turn ** turn);
+
+/**
+ * Receives the frame of the model at `index` of a group's requests, valid during the callback, on the thread that
+ * pushes the audio. Each 80 ms gives one frame for each model, in the order of the requests. Return nonzero to stop.
+ * Do not call into the library with the group's models during the callback. Added in 4.10.
+ */
+typedef int (*speech_turn_group_callback)(size_t index, const speech_turn_frame * frame, void * user_data);
+
+/**
+ * Starts one stream for several MaAI models, each from a request with no audio or text, which may then be freed. Their
+ * encoders run once for all of them, so they must be of one size and loaded on one device, and their encoders must hold
+ * the same weights, as those of the models MaAI publishes do. A model that cannot share the first one's encoders gives
+ * SPEECH_ERROR_INVALID_ARGUMENT naming it. speech_turn_push(), speech_turn_end() and speech_turn_free() take the stream
+ * as they take one of a single model. Added in 4.10.
+ */
+SPEECH_API speech_status speech_turn_start_group(const speech_request * const * requests, size_t n_requests, speech_turn_group_callback on_frame,
+                                                 void * user_data, speech_turn ** turn);
 
 /**
  * Gives the stream n_samples synchronized, finite samples per channel at 16 kHz, nominally in [-1,1]. Silence

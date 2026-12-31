@@ -19,13 +19,13 @@ const Storage f32 = float32_storage();
 
 class Cpc final : public Encoder {
 public:
-    Cpc(const ModelFile & m, ggml_backend_t backend) : m_(m), backend_(backend),
+    Cpc(const Heads & heads, ggml_backend_t backend) : m_(*heads.front()), heads_(heads), backend_(backend),
         alloc_(ggml_gallocr_new(ggml_backend_get_default_buffer_type(backend))) {
         if (!alloc_) throw Error(Fault::OutOfMemory, "cannot allocate the VAP CPC graph");
     }
     ~Cpc() override { ggml_gallocr_free(alloc_); }
 
-    std::vector<float> step(const float * a, const float * b) override {
+    std::vector<std::vector<float>> step(const float * a, const float * b) override {
         Graph g(1024);
         auto * c = g.ctx();
         const int prev = first_ ? 0 : 320;
@@ -63,34 +63,48 @@ public:
             history = ggml_concat(c, history, ggml_reshape_3d(c, h, H, 1, 2), 1);
         }
         T next = ggml_cont(c, ggml_view_3d(c, history, H, 3, 2, history->nb[1], history->nb[2], 8 * history->nb[1]));
-        x = convolution(c, history, "cpc.downsample.1", 2, 0);
-        x = ggml_gelu_erf(c, affine(c, ggml_norm(c, x, 1e-5f), "cpc.downsample.2.ln"));
-        x = ggml_norm(c, ggml_reshape_2d(c, x, 4 * H, 2), 1e-5f);
-        T y = ggml_add(c, mul_mat(c, m_.tensor("proj.cpc12.weight"), x), m_.tensor("proj.cpc12.bias"));
-        for (T t : {h, state, next, y}) g.output(t);
+        // Each model has a downsampling of its own after the shared LSTM.
+        std::vector<T> ys;
+        for (const ModelFile * head : heads_) {
+            T y = convolution(c, history, "cpc.downsample.1", 2, 0, *head);
+            y = ggml_gelu_erf(c, affine(c, ggml_norm(c, y, 1e-5f), "cpc.downsample.2.ln", *head));
+            y = ggml_norm(c, ggml_reshape_2d(c, y, 4 * H, 2), 1e-5f);
+            ys.push_back(ggml_add(c, mul_mat(c, head->tensor("proj.cpc12.weight"), y), head->tensor("proj.cpc12.bias")));
+        }
+        for (T t : {h, state, next}) g.output(t);
+        for (T y : ys) g.output(y);
         g.compute(backend_, alloc_);
         Graph::read(h, h_);
         Graph::read(state, state_);
         Graph::read(next, history_);
         first_ = false;
-        return Graph::read(y);
+        std::vector<std::vector<float>> out;
+        for (T y : ys) out.push_back(Graph::read(y));
+        return out;
     }
 
 private:
     T weight(const std::string & name) const { return m_.tensor("cpc.gAR.baseNet." + name + "_l0"); }
 
-    T affine(ggml_context * c, T x, const std::string & name) const {
-        return ggml_add(c, ggml_mul(c, x, m_.tensor(name + ".weight")), m_.tensor(name + ".bias"));
+    T affine(ggml_context * c, T x, const std::string & name) const { return affine(c, x, name, m_); }
+
+    T affine(ggml_context * c, T x, const std::string & name, const ModelFile & f) const {
+        return ggml_add(c, ggml_mul(c, x, f.tensor(name + ".weight")), f.tensor(name + ".bias"));
     }
 
     T convolution(ggml_context * c, T x, const std::string & name, int step, int pad) const {
-        T w = m_.tensor(name + ".weight");
+        return convolution(c, x, name, step, pad, m_);
+    }
+
+    T convolution(ggml_context * c, T x, const std::string & name, int step, int pad, const ModelFile & f) const {
+        T w = f.tensor(name + ".weight");
         T cols = ggml_im2col(c, w, ggml_cont(c, ggml_transpose(c, x)), step, 0, pad, 0, 1, 0, false, GGML_TYPE_F32);
         T y = mul_mat(c, ggml_reshape_2d(c, w, cols->ne[0], H), ggml_reshape_2d(c, cols, cols->ne[0], cols->ne[1] * 2));
-        return ggml_reshape_3d(c, ggml_add(c, y, m_.tensor(name + ".bias")), H, cols->ne[1], 2);
+        return ggml_reshape_3d(c, ggml_add(c, y, f.tensor(name + ".bias")), H, cols->ne[1], 2);
     }
 
     const ModelFile & m_;
+    Heads heads_;
     ggml_backend_t backend_;
     ggml_gallocr_t alloc_;
     bool first_ = true;
@@ -122,8 +136,8 @@ void cpc_tensors(const ModelFile & m, std::vector<TensorSpec> & t) {
     t.push_back({"proj.cpc12.bias", {d}, f32});
 }
 
-std::unique_ptr<Encoder> make_cpc(const ModelFile & m, ggml_backend_t backend) {
-    return std::make_unique<Cpc>(m, backend);
+std::unique_ptr<Encoder> make_cpc(const Heads & heads, ggml_backend_t backend) {
+    return std::make_unique<Cpc>(heads, backend);
 }
 
 }  // namespace maai_vap
