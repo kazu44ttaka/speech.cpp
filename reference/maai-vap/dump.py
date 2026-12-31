@@ -1,4 +1,4 @@
-"""Dump official MaAI streaming features, logits and probabilities.
+"""Dump official MaAI streaming features, logits and probabilities, or a listener model's outputs.
 
 Usage: uv run python dump.py MAAI_CHECKOUT ROOT MODEL [--frames 380] [--wav STEREO.wav]
 """
@@ -14,6 +14,10 @@ import soundfile as sf
 import torch
 
 from pins import CPC, FILES, MIMI, MODELS, REV, VOX, official, prepare
+
+# A listener model's outputs in the order speech.cpp's check reads them, of which each model has some.
+LISTENER = ("p_nod", "p_bc", "p_nod_short", "p_nod_long", "p_nod_long_p", "nod_repetitions", "nod_range", "nod_speed",
+            "nod_swing_up", "p_bc_detect", "p_bc_type", "bc_emb")
 
 
 def inputs(wav, frames):
@@ -38,6 +42,8 @@ def dump(args):
     path = prepare(root, name, stream=True)
     obj = torch.load(path, map_location="cpu", weights_only=True)
     large = obj["format"] == "maai_v3_teacher"
+    nod = obj["format"].startswith("maai_v3_nod")
+    bc_type = obj["format"] == "maai_v3_bc_type"
     plus = "_mediump_" in name
     if plus:
         prepare(root, name)
@@ -69,6 +75,16 @@ def dump(args):
             assert prefix.shape == (obj["config"]["n_left"], 2, obj["config"]["dim"])
             np.save(folder / "prefix.npy", prefix.contiguous().float().numpy())
         features.append(torch.cat([x, y], 0)[:, -1].float().numpy())
+        if nod or bc_type:
+            # The listener models' encode_audio takes the listener, the second channel, as the first speaker.
+            if nod:
+                frame, cache = model._run(x, y, cache)
+            else:
+                hidden, cache = model._trunk(x, y, cache)
+                frame = model._compute_heads(hidden)
+            cache = vap.trim_cache(cache, model.window - 1)
+            outputs.append(torch.cat([frame[k][0, -1].flatten().float() for k in LISTENER if k in frame]).numpy())
+            continue
         hidden, cache = model._trunk(x, y, cache)
         cache = vap.trim_cache(cache, model.window - 1)
         frame = model._batch_outputs(hidden, logits=True)
@@ -76,7 +92,8 @@ def dump(args):
         outputs.append(torch.cat([frame[k][0, -1].flatten() for k in
                                   ("p_now", "p_future", "vad", "p_bins", "p_bins_now", "p_bins_future", "p_eot")]).float().numpy())
     for key, data in (("features", features), ("logits", logits), ("outputs", outputs)):
-        np.save(folder / (key + ".npy"), np.stack(data))
+        if data:
+            np.save(folder / (key + ".npy"), np.stack(data))
     (folder / "meta.json").write_text(json.dumps(dict(source=REV, model=name, revision=FILES[MODELS[name]][0],
         frames=args.frames, sample_rate=16000, precision="float32", wav=args.wav.name if args.wav else None), indent=2))
     if plus:

@@ -62,6 +62,29 @@ large reserves about 4 GiB per conversation for the encoder history of both spea
 speech quantize MaAI-VAP-674M-mediump-mc-jp-kyoto-v3-F32.gguf . --type q8_0
 ```
 
+## Nodding and backchannel models
+
+MaAI's v3 nodding models and its backchannel type model predict what the listener on channel B does while A speaks:
+when B nods, and with `nod_timing`, `nod` and `bc_type` when B gives a backchannel. In a call with an assistant, B is the assistant's playback, as for
+turn taking. Each starts from a Kyoto Japanese VAP checkpoint, trained with noise, and keeps its encoders and trunk;
+`speech vap` and the other entry points take them as they take a VAP model. A frame of a nodding model holds
+`time_sec` and the fields of its kind, and leaves out the others.
+
+| Model | Fields |
+|---|---|
+| `nod_timing` | `p_nod`, the probability that B starts a nod within about 0.5 s, and `p_bc`, that B gives a backchannel 0.5 s ahead. |
+| `nod` | `p_bc`, and `p_nod_short`, `p_nod_long` and `p_nod_long_p`, the probabilities of a short nod, a long one and a long one after an upward swing, 0.5 s ahead. |
+| `bc_type` | `p_bc`; `p_bc_detect`, the probability that B is giving a backchannel now; `p_bc_type`, the probabilities of MaAI's eight clusters of backchannels by form and prosody; and `bc_emb`, the backchannel's unit-length embedding in the space of the clusters. |
+| `nod_para` | `p_nod`, and the nod's parameters from a second trunk: `nod_repetitions`, the probabilities of 1, 2 and 3 or more repetitions; `nod_range` and `nod_speed` in the units of MaAI's annotation; and `nod_swing_up`, the probability of an upward swing before it. The parameters mean something where `p_nod` is high. |
+
+MaAI derives `nod_repetitions_pred`, the most probable count, and `nod_swing_up_pred`, `nod_swing_up` of 0.5 or more;
+the application takes them from these fields, as it takes the clusters' names and descriptions from MaAI's
+`bc_type_clusters_jp.json`. Each kind comes in small, medium and medium+, in
+[`vap_nod_timing_jp`](https://huggingface.co/maai-kyoto/vap_nod_timing_jp), [`vap_nod_jp`](https://huggingface.co/maai-kyoto/vap_nod_jp),
+[`vap_nod_para_jp`](https://huggingface.co/maai-kyoto/vap_nod_para_jp) and
+[`vap_bc_type_jp`](https://huggingface.co/maai-kyoto/vap_bc_type_jp), and needs local conversion, for example
+`vap_nod_para_v3_medium_mc_jp` or `vap_bc_type_v3_medium_jp`.
+
 ## Downloading Kyoto Japanese models
 
 The first use of a catalog name downloads one [converted GGUF](https://huggingface.co/sakasegawa/vap_jp_kyoto-GGUF).
@@ -112,7 +135,7 @@ CPU:
 
 ## Licenses
 
-The [Kyoto checkpoints](https://huggingface.co/maai-kyoto/vap_jp_kyoto) carry the MIT license.
+The [Kyoto checkpoints](https://huggingface.co/maai-kyoto/vap_jp_kyoto) and the nodding and backchannel type models carry the MIT license.
 The [Japanese](https://huggingface.co/maai-kyoto/vap_jp) and [English](https://huggingface.co/maai-kyoto/vap_en)
 checkpoints carry CC BY-NC-ND 4.0. The encoders have their own terms. See
 [MaAI's list of sources](https://github.com/MaAI-Kyoto/MaAI/blob/f8674462a898624038ecf5975a394b476b07005c/readme/vap_v3.md#files).

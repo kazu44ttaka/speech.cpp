@@ -1601,7 +1601,12 @@ SPEECH_API speech_status speech_dialogue_push(speech_dialogue * dialogue, const 
  */
 SPEECH_API speech_status speech_dialogue_end(speech_dialogue * dialogue);
 
-/** A prediction at the end of a frame. Speaker 0 is channel a and speaker 1 is channel b. Added in 4.9. */
+/**
+ * A prediction at the end of a frame. Speaker 0 is channel a and speaker 1 is channel b. A MaAI VAP model fills the
+ * fields through p_eot; a MaAI nodding or backchannel model, which predicts what the listener on channel b does while
+ * a speaks, fills time_sec and its own of the fields after p_eot. Every field a model does not fill is NaN. Added in
+ * 4.9.
+ */
 typedef struct speech_turn_frame {
     /** Seconds of input through this frame. */
     double time_sec;
@@ -1616,6 +1621,26 @@ typedef struct speech_turn_frame {
      * them speaks in the last two bins. Added in 4.10.
      */
     float p_eot[2];
+    /** The probability that b starts a nod within about 0.5 s (nod_timing and nod_para). Added in 4.10. */
+    float p_nod;
+    /** The probability that b gives a backchannel 0.5 s ahead (nod_timing, nod and bc_type). Added in 4.10. */
+    float p_bc;
+    /**
+     * The probabilities that b nods 0.5 s ahead with a short nod, a long one, and a long one after an upward swing; the
+     * rest is no nod (nod). Added in 4.10.
+     */
+    float p_nod_short, p_nod_long, p_nod_long_p;
+    /**
+     * The nod's parameters, meaningful where p_nod is high (nod_para): the probabilities of 1, 2 and 3 or more
+     * repetitions, its range and speed in the units of MaAI's annotation, and the probability of an upward swing
+     * before it. Added in 4.10.
+     */
+    float nod_repetitions[3], nod_range, nod_speed, nod_swing_up;
+    /**
+     * The backchannel's type (bc_type): the probability that b is giving one now, the probabilities of MaAI's eight
+     * clusters of backchannels, and its unit-length embedding in the space of the clusters. Added in 4.10.
+     */
+    float p_bc_detect, p_bc_type[8], bc_emb[48];
 } speech_turn_frame;
 
 /** A turn-taking prediction stream, freed before its model. Added in 4.9. */

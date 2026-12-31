@@ -1,5 +1,6 @@
 #include "turn-taking.h"
 
+#include <cmath>
 #include <exception>
 #include <memory>
 
@@ -39,11 +40,32 @@ struct Receiver {
 }  // namespace
 
 std::string turn_frame_json(const speech_turn_frame & frame) {
-    return "{\"time_sec\":" + json_number(frame.time_sec) + ",\"p_now\":" + probabilities(frame.p_now) +
-           ",\"p_future\":" + probabilities(frame.p_future) + ",\"vad\":" + probabilities(frame.vad) +
-           ",\"p_bins\":[" + probabilities(frame.p_bins[0]) + "," + probabilities(frame.p_bins[1]) +
-           "],\"p_bins_now\":" + probabilities(frame.p_bins_now) + ",\"p_bins_future\":" + probabilities(frame.p_bins_future) +
-           ",\"p_eot\":" + probabilities(frame.p_eot) + ",\"p_int\":" + probabilities(frame.p_bins_future) + "}";
+    // A field the model does not fill is NaN, and the line leaves it out.
+    std::string out = "{\"time_sec\":" + json_number(frame.time_sec);
+    auto add = [&](const char * key, float value, const std::string & json) {
+        if (!std::isnan(value)) out += std::string(",\"") + key + "\":" + json;
+    };
+    add("p_now", frame.p_now[0], probabilities(frame.p_now));
+    add("p_future", frame.p_future[0], probabilities(frame.p_future));
+    add("vad", frame.vad[0], probabilities(frame.vad));
+    add("p_bins", frame.p_bins[0][0], "[" + probabilities(frame.p_bins[0]) + "," + probabilities(frame.p_bins[1]) + "]");
+    add("p_bins_now", frame.p_bins_now[0], probabilities(frame.p_bins_now));
+    add("p_bins_future", frame.p_bins_future[0], probabilities(frame.p_bins_future));
+    add("p_eot", frame.p_eot[0], probabilities(frame.p_eot));
+    // MaAI's name for p_bins_future, its intention to speak, which callers that read MaAI's results look for.
+    add("p_int", frame.p_bins_future[0], probabilities(frame.p_bins_future));
+    for (auto [key, value] : {std::pair{"p_nod", frame.p_nod}, {"p_bc", frame.p_bc}, {"p_nod_short", frame.p_nod_short},
+                              {"p_nod_long", frame.p_nod_long}, {"p_nod_long_p", frame.p_nod_long_p}}) {
+        add(key, value, json_number(value));
+    }
+    add("nod_repetitions", frame.nod_repetitions[0], probabilities(frame.nod_repetitions));
+    for (auto [key, value] : {std::pair{"nod_range", frame.nod_range}, {"nod_speed", frame.nod_speed}, {"nod_swing_up", frame.nod_swing_up}}) {
+        add(key, value, json_number(value));
+    }
+    add("p_bc_detect", frame.p_bc_detect, json_number(frame.p_bc_detect));
+    add("p_bc_type", frame.p_bc_type[0], probabilities(frame.p_bc_type));
+    add("bc_emb", frame.bc_emb[0], probabilities(frame.bc_emb));
+    return out + "}";
 }
 
 void check_turn_audio(const Wav & a, const Wav & b) {

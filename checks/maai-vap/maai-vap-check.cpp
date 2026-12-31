@@ -1,5 +1,7 @@
-// Compares the streamed encoders and the prediction network with official MaAI features and distributions.
+// Compares the streamed encoders and the prediction network with official MaAI features and distributions, or with a
+// listener model's outputs.
 // Usage: maai-vap-check MODEL.gguf REFERENCE_OUT [cpu|gpu|DEVICE]
+#include <cmath>
 #include <cstdio>
 #include <filesystem>
 #include <memory>
@@ -18,11 +20,23 @@
 
 namespace {
 
-void append(std::vector<float> & out, const maai_vap::Prediction & p) {
-    for (auto * pair : {p.now, p.future, p.vad}) out.insert(out.end(), pair, pair + 2);
-    for (const auto & bins : p.bins) out.insert(out.end(), bins, bins + 4);
-    for (int i : {0, 2}) for (const auto & bins : p.bins) out.push_back((bins[i] + bins[i + 1]) * 0.5f);
-    out.insert(out.end(), p.eot, p.eot + 2);
+// The outputs in the order of reference/maai-vap/dump.py, a nodding model's without the ones it does not give.
+void append(std::vector<float> & out, const maai_vap::Prediction & p, bool vap) {
+    if (vap) {
+        for (auto * pair : {p.now, p.future, p.vad}) out.insert(out.end(), pair, pair + 2);
+        for (const auto & bins : p.bins) out.insert(out.end(), bins, bins + 4);
+        for (int i : {0, 2}) for (const auto & bins : p.bins) out.push_back((bins[i] + bins[i + 1]) * 0.5f);
+        out.insert(out.end(), p.eot, p.eot + 2);
+        return;
+    }
+    for (float v : {p.nod, p.bc, p.nod_short, p.nod_long, p.nod_long_p, p.repetitions[0], p.repetitions[1], p.repetitions[2],
+                    p.range, p.speed, p.swing_up, p.bc_detect}) {
+        if (!std::isnan(v)) out.push_back(v);
+    }
+    if (!std::isnan(p.bc_detect)) {
+        out.insert(out.end(), p.bc_type, p.bc_type + 8);
+        out.insert(out.end(), p.bc_emb, p.bc_emb + 48);
+    }
 }
 
 bool check(const ModelFile & m, ggml_backend_t backend, const std::string & folder) {
@@ -37,8 +51,11 @@ bool check(const ModelFile & m, ggml_backend_t backend, const std::string & fold
         return a.f32;
     };
     const auto features = read("features.npy", {frames, 2, d});
-    const auto logits = read("logits.npy", {frames, 256});
-    const auto outputs = read("outputs.npy", {frames, 20});
+    const std::string head = m.str("maai-vap.head");
+    const bool vap = head == "vap";
+    const int64_t width = vap ? 20 : head == "nod_timing" ? 2 : head == "nod" ? 4 : head == "nod_para" ? 7 : 58;
+    const auto logits = vap ? read("logits.npy", {frames, 256}) : std::vector<float>{};
+    const auto outputs = read("outputs.npy", {frames, width});
     bool ok = true;
     if (m.str("maai-vap.size") == "medium+") ok = verify_nemotron(m, backend, dir.u8string());
     std::vector<float> encoded, projected, predictions, end_to_end;
@@ -50,10 +67,10 @@ bool check(const ModelFile & m, ggml_backend_t backend, const std::string & fold
         const float * a = audio.f32.data() + i * step;
         auto x = stream.encode(a, a + n);
         encoded.insert(encoded.end(), x.begin(), x.end());
-        append(end_to_end, stream.predict(x));
+        append(end_to_end, stream.predict(x), vap);
         auto first = features.begin() + i * 2 * d;
         std::vector<float> z;
-        append(predictions, trunk.predict(std::vector<float>(first, first + 2 * d), &z));
+        append(predictions, trunk.predict(std::vector<float>(first, first + 2 * d), vap ? &z : nullptr), vap);
         projected.insert(projected.end(), z.begin(), z.end());
     }
     auto compare_stage = [&](const char * name, const std::vector<float> & got, const std::vector<float> & want, double db) {
@@ -63,8 +80,8 @@ bool check(const ModelFile & m, ggml_backend_t backend, const std::string & fold
     };
     bool cpu = is_cpu_backend(backend);
     compare_stage("encoder projections", encoded, features, cpu ? 80 : 48);
-    compare_stage("VAP logits", projected, logits, cpu ? 90 : 50);
-    compare_stage("VAP probabilities", predictions, outputs, cpu ? 90 : 50);
+    if (vap) compare_stage("VAP logits", projected, logits, cpu ? 90 : 50);
+    compare_stage(vap ? "VAP probabilities" : "listener outputs", predictions, outputs, cpu ? 90 : 50);
     compare_stage("stream from audio", end_to_end, outputs, cpu ? 75 : 45);
     return ok;
 }

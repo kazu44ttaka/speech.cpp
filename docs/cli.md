@@ -9,7 +9,7 @@ This page lists the subcommands of `speech` and their options. `speech <subcomma
 | [`speech vad`](#speech-vad) | writes where someone speaks in WAVE files |
 | [`speech diarize`](#speech-diarize) | writes who speaks where in WAVE files |
 | [`speech enhance`](#speech-enhance) | removes noise and other degradations from WAVE files, or from audio on stdin |
-| [`speech vap`](#speech-vap) | predicts both speakers’ activity from synchronized recordings |
+| [`speech vap`](#speech-vap) | predicts both speakers’ activity, or the listener’s nods and backchannels, from synchronized recordings |
 | [`speech talk`](#speech-talk) | holds a conversation with a model that listens and speaks at once, through the microphone or on a WAVE file |
 | [`speech voice`](#speech-voice) | makes a voice file for Irodori-TTS, Drama 3, ZONOS3-Small or Haas-ja-v1.5 from reference recordings |
 | [`speech info`](#speech-info) | prints what a model file says of its model, without loading it |
@@ -345,7 +345,8 @@ speech vap MODEL A.wav B.wav [--device NAME] [--threads N]
 
 Give one mono 16 kHz WAVE file per speaker, aligned and equal in length. The command writes one JSON line for
 each complete 80 ms frame. The first entry of each pair belongs to A. See [MaAI VAP v3](models/maai-vap.md)
-for the fields and how to read them.
+for the fields and how to read them, and for the nodding and backchannel models, which predict what B does while A
+speaks.
 
 ## speech talk
 

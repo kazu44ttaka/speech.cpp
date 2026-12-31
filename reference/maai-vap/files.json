@@ -49,6 +49,21 @@
     21639479,
     "5388bd484f1f2e8334ca19b81990ca7773c10daf11dfe65f399ee79256b7ad28"
   ],
+  "maai-kyoto/vap_bc_type_jp/vap_bc_type_v3_medium_jp.pt": [
+    "9f68c4545f23ce06bc67ce54d799933e7d25720f",
+    88018907,
+    "763384988e72e4a90cd71a22c68ed670edeefa719b2894d2297d0b8e5aed3c59"
+  ],
+  "maai-kyoto/vap_bc_type_jp/vap_bc_type_v3_mediump_jp.pt": [
+    "9f68c4545f23ce06bc67ce54d799933e7d25720f",
+    196481578,
+    "9b3aa2a76563329f04d53dc0539a3d193c2a75ae7d51341ae47d6e1b470b5a71"
+  ],
+  "maai-kyoto/vap_bc_type_jp/vap_bc_type_v3_small_jp.pt": [
+    "9f68c4545f23ce06bc67ce54d799933e7d25720f",
+    18732420,
+    "ea871874dc54d4d9903cfc1356439005080b12f59157e4ceb0514cc82687e28b"
+  ],
   "maai-kyoto/vap_en/vap_v3_large_en.pt": [
     "969733480ee7dd01e03668f9c9e688446d414b5c",
     427271737,
@@ -138,6 +153,51 @@
     "0a81610bd83cb6d286bd6a66ae7a46f3e48daca3",
     16842941,
     "157ff8bf8c852715b484b2b3a66cb9d59d25b6650564b2891cb31962db4c0561"
+  ],
+  "maai-kyoto/vap_nod_jp/vap_nod_v3_medium_mc_jp.pt": [
+    "66de075bc6049acb4cd759a5ddce7862d5742c8a",
+    84553491,
+    "6d6451f101b7d9e11a915ee408967442e391779c2bed33195b57544c44f8a8b1"
+  ],
+  "maai-kyoto/vap_nod_jp/vap_nod_v3_mediump_mc_jp.pt": [
+    "66de075bc6049acb4cd759a5ddce7862d5742c8a",
+    191434059,
+    "d79125f23fedb3afb3e10797a09f7e8d795a84dff99a93c7f7b596bc8a221af0"
+  ],
+  "maai-kyoto/vap_nod_jp/vap_nod_v3_small_mc_jp.pt": [
+    "66de075bc6049acb4cd759a5ddce7862d5742c8a",
+    16849205,
+    "5541c89b1d22babde023a7fe53db3c010ae0d14b4c9de6a66e614e4f6de9701f"
+  ],
+  "maai-kyoto/vap_nod_para_jp/vap_nod_para_v3_medium_mc_jp.pt": [
+    "58f28ac0a41fd45ff32d85490e7a1c4e2e7cdef1",
+    138108271,
+    "9fd5642d892843f466792efe02b9055200f24970e46c31d1bb2096605f1058f5"
+  ],
+  "maai-kyoto/vap_nod_para_jp/vap_nod_para_v3_mediump_mc_jp.pt": [
+    "58f28ac0a41fd45ff32d85490e7a1c4e2e7cdef1",
+    311072139,
+    "ed0450a29468300dedba5c441ae08d9c557ae7c35ba185cc352aaaa97a52abf7"
+  ],
+  "maai-kyoto/vap_nod_para_jp/vap_nod_para_v3_small_mc_jp.pt": [
+    "58f28ac0a41fd45ff32d85490e7a1c4e2e7cdef1",
+    27906021,
+    "8aa82fbdfa57d46a37a25b7488f560a006018c975c1fe6b264d19e94b8b44ce9"
+  ],
+  "maai-kyoto/vap_nod_timing_jp/vap_nod_timing_v3_medium_mc_jp.pt": [
+    "6c79c74394d05ca4841bf339720b3de602811073",
+    84548279,
+    "a1b07fbb1140866b7f2b2a68ec27613b47437211089483a30b0ae3efb6af6f85"
+  ],
+  "maai-kyoto/vap_nod_timing_jp/vap_nod_timing_v3_mediump_mc_jp.pt": [
+    "6c79c74394d05ca4841bf339720b3de602811073",
+    191425739,
+    "1846b8ffe398003020db3c445f8f2a4dcca791f7c95022d48c9836483f0669cf"
+  ],
+  "maai-kyoto/vap_nod_timing_jp/vap_nod_timing_v3_small_mc_jp.pt": [
+    "6c79c74394d05ca4841bf339720b3de602811073",
+    16846805,
+    "e5ec63c24d497e1df5b6babc477d81c3a8253aa0cfbe0ba230e62a2883e26c16"
   ],
   "mistralai/Voxtral-Mini-4B-Realtime-2602/config.json": [
     "8160ae27f7475eb76809dc4ac296817a05fc60e8",

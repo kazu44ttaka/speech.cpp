@@ -22,6 +22,18 @@ public:
             out.p_bins_now[s] = 0.5f * (p.bins[s][0] + p.bins[s][1]);
             out.p_bins_future[s] = 0.5f * (p.bins[s][2] + p.bins[s][3]);
         }
+        out.p_nod = p.nod;
+        out.p_bc = p.bc;
+        out.p_nod_short = p.nod_short;
+        out.p_nod_long = p.nod_long;
+        out.p_nod_long_p = p.nod_long_p;
+        for (int i = 0; i < 3; ++i) out.nod_repetitions[i] = p.repetitions[i];
+        out.nod_range = p.range;
+        out.nod_speed = p.speed;
+        out.nod_swing_up = p.swing_up;
+        out.p_bc_detect = p.bc_detect;
+        for (int i = 0; i < 8; ++i) out.p_bc_type[i] = p.bc_type[i];
+        for (int i = 0; i < 48; ++i) out.bc_emb[i] = p.bc_emb[i];
         return out;
     }
 

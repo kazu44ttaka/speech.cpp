@@ -17,19 +17,27 @@ static int collect_turn(const speech_turn_frame * f, void * user) {
     return ++p->count == p->stop;
 }
 
+/* The same frame from the same audio, bit for bit with the fields a model leaves NaN, which a VAP model or a listener
+   model fills as a whole. */
 static int same(const speech_turn_frame * a, const speech_turn_frame * b, double time) {
-    if (fabs(a->time_sec - time) > 1e-9 || a->time_sec != b->time_sec) return 0;
-    for (int s = 0; s < 2; ++s) {
-        if (a->p_now[s] != b->p_now[s] || a->p_future[s] != b->p_future[s] || a->vad[s] != b->vad[s]) return 0;
+    if (fabs(a->time_sec - time) > 1e-9 || memcmp(a, b, sizeof *a)) return 0;
+    const int vap = !isnan(a->p_now[0]), nod = !isnan(a->p_nod) || !isnan(a->p_bc) || !isnan(a->p_nod_short);
+    if (!isnan(a->p_bc_detect)) {
+        float sum = 0, length = 0;
+        for (int i = 0; i < 8; ++i) sum += a->p_bc_type[i];
+        for (int i = 0; i < 48; ++i) length += a->bc_emb[i] * a->bc_emb[i];
+        if (fabsf(sum - 1) > 1e-4f || fabsf(length - 1) > 1e-4f) return 0;
+    }
+    if (vap == nod) return 0;
+    for (int s = 0; vap && s < 2; ++s) {
         for (int i = 0; i < 4; ++i) {
-            float bin = a->p_bins[s][i];
-            if (bin != b->p_bins[s][i] || bin < 0 || bin > 1.00001f) return 0;
+            if (!(a->p_bins[s][i] >= 0 && a->p_bins[s][i] <= 1.00001f)) return 0;
         }
         if (a->p_bins_now[s] != (a->p_bins[s][0] + a->p_bins[s][1]) * 0.5f ||
             a->p_bins_future[s] != (a->p_bins[s][2] + a->p_bins[s][3]) * 0.5f) return 0;
-        if (a->p_eot[s] != b->p_eot[s] || a->p_eot[s] < 0 || a->p_eot[s] > 1) return 0;
+        if (!(a->p_eot[s] >= 0 && a->p_eot[s] <= 1)) return 0;
     }
-    return 1;
+    return vap || isnan(a->p_now[1]) && isnan(a->vad[0]) && isnan(a->p_eot[0]);
 }
 
 int check_turn(int argc, char ** argv) {
