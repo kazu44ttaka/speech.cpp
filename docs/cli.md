@@ -91,7 +91,7 @@ speech info irodori-tts-mf
   lines come without color or spinner.
 - Speed is given as RTFx: the seconds of audio over the seconds they took, so larger is faster.
 - On Windows the command line is read as UTF-8, and stdin and stdout are binary.
-- `speech --version` prints the release and the C API's version: `speech.cpp 0.20.3, C API 4.9`.
+- `speech --version` prints the release and the C API's version: `speech.cpp 9.0.0, C API 9.0`.
 - On a terminal, a subcommand says on stderr when a later release is out, once it ends (`speech serve` as it starts):
   `speech: speech.cpp 0.20.4 is out (this is 0.20.3); run speech update to install it`. It asks github.com at most once a
   day, and only when stderr is a terminal, so scripts and programs that start `speech` never make the request. The

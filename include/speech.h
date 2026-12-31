@@ -52,9 +52,10 @@ extern "C" {
 /**
  * The major version of this API. It rises when a declaration changes in a way an existing caller notices, and a
  * program built against one major version runs only against a library of the same major version. The shared
- * library's SOVERSION is this number.
+ * library's SOVERSION is this number. This fork of speech.cpp numbers its API from 9.0, apart from speech.cpp's own:
+ * 9.0 is 4.9 of speech.cpp 0.20.3 with the declarations that say they were added in 9.0.
  */
-#define SPEECH_API_VERSION_MAJOR 4
+#define SPEECH_API_VERSION_MAJOR 9
 
 /**
  * The minor version of this API. It rises when a function, an option or an enum value is added, and returns to 0
@@ -62,7 +63,7 @@ extern "C" {
  * version and a minor version of m or more. Version 4.0 is first released with speech.cpp 0.10.0, and a declaration
  * added since says the version that added it.
  */
-#define SPEECH_API_VERSION_MINOR 10
+#define SPEECH_API_VERSION_MINOR 0
 
 /** The SPEECH_API_VERSION_MAJOR the library was built with, for a caller that loads it at run time. */
 SPEECH_API int speech_api_version_major(void);
@@ -1041,7 +1042,7 @@ typedef struct speech_model speech_model;
  * than load them again: of two MaAI turn-taking models of one size, the encoders' weights that every MaAI checkpoint of
  * that size holds. They are checked against the file, and the load fails with SPEECH_ERROR_INVALID_ARGUMENT when they
  * differ, when the two are of other families or sizes, or when the parameters name another device than `model`'s.
- * NULL takes nothing. Free a model loaded so before `model`. Added in 4.10.
+ * NULL takes nothing. Free a model loaded so before `model`. Added in 9.0.
  */
 SPEECH_API speech_status speech_load_params_set_share(speech_load_params * params, const speech_model * model);
 
@@ -1627,27 +1628,27 @@ typedef struct speech_turn_frame {
     float p_bins[2][4], p_bins_now[2], p_bins_future[2];
     /**
      * The probability that each speaker's turn ends: the other speaker's share of the probability that exactly one of
-     * them speaks in the last two bins. Added in 4.10.
+     * them speaks in the last two bins. Added in 9.0.
      */
     float p_eot[2];
-    /** The probability that b starts a nod within about 0.5 s (nod_timing and nod_para). Added in 4.10. */
+    /** The probability that b starts a nod within about 0.5 s (nod_timing and nod_para). Added in 9.0. */
     float p_nod;
-    /** The probability that b gives a backchannel 0.5 s ahead (nod_timing, nod and bc_type). Added in 4.10. */
+    /** The probability that b gives a backchannel 0.5 s ahead (nod_timing, nod and bc_type). Added in 9.0. */
     float p_bc;
     /**
      * The probabilities that b nods 0.5 s ahead with a short nod, a long one, and a long one after an upward swing; the
-     * rest is no nod (nod). Added in 4.10.
+     * rest is no nod (nod). Added in 9.0.
      */
     float p_nod_short, p_nod_long, p_nod_long_p;
     /**
      * The nod's parameters, meaningful where p_nod is high (nod_para): the probabilities of 1, 2 and 3 or more
      * repetitions, its range and speed in the units of MaAI's annotation, and the probability of an upward swing
-     * before it. Added in 4.10.
+     * before it. Added in 9.0.
      */
     float nod_repetitions[3], nod_range, nod_speed, nod_swing_up;
     /**
      * The backchannel's type (bc_type): the probability that b is giving one now, the probabilities of MaAI's eight
-     * clusters of backchannels, and its unit-length embedding in the space of the clusters. Added in 4.10.
+     * clusters of backchannels, and its unit-length embedding in the space of the clusters. Added in 9.0.
      */
     float p_bc_detect, p_bc_type[8], bc_emb[48];
 } speech_turn_frame;
@@ -1670,7 +1671,7 @@ SPEECH_API speech_status speech_turn_start(const speech_request * request, speec
 /**
  * Receives the frame of the model at `index` of a group's requests, valid during the callback, on the thread that
  * pushes the audio. Each 80 ms gives one frame for each model, in the order of the requests. Return nonzero to stop.
- * Do not call into the library with the group's models during the callback. Added in 4.10.
+ * Do not call into the library with the group's models during the callback. Added in 9.0.
  */
 typedef int (*speech_turn_group_callback)(size_t index, const speech_turn_frame * frame, void * user_data);
 
@@ -1679,7 +1680,7 @@ typedef int (*speech_turn_group_callback)(size_t index, const speech_turn_frame 
  * encoders run once for all of them, so they must be of one size and loaded on one device, and their encoders must hold
  * the same weights, as those of the models MaAI publishes do. A model that cannot share the first one's encoders gives
  * SPEECH_ERROR_INVALID_ARGUMENT naming it. speech_turn_push(), speech_turn_end() and speech_turn_free() take the stream
- * as they take one of a single model. Added in 4.10.
+ * as they take one of a single model. Added in 9.0.
  */
 SPEECH_API speech_status speech_turn_start_group(const speech_request * const * requests, size_t n_requests, speech_turn_group_callback on_frame,
                                                  void * user_data, speech_turn ** turn);
