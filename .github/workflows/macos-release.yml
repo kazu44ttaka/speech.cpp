@@ -1,0 +1,68 @@
+name: macos-release
+
+# Builds the macOS archive of a published release and adds it, with its line of SHA256SUMS, for a release whose macOS
+# build found no runner: build.yml's release does not wait for that build. Run it by hand with the release's tag once
+# GitHub's macOS arm64 runners take jobs again.
+on:
+  workflow_dispatch:
+    inputs:
+      tag:
+        description: The release's tag, such as v9.0.0
+        required: true
+        type: string
+
+jobs:
+  macos-metal:
+    runs-on: macos-15
+    permissions:
+      contents: write
+    env:
+      TAG: ${{ inputs.tag }}
+    steps:
+      - uses: actions/checkout@v6
+        with:
+          ref: ${{ inputs.tag }}
+          submodules: recursive
+      - name: Check the tag against VERSION
+        run: |
+          if [ "$TAG" != "v$(cat VERSION)" ]; then
+            echo "::error::$TAG is not v$(cat VERSION), the release VERSION names."
+            exit 1
+          fi
+      # The build, the archive and its check are those of build.yml's macos-metal job.
+      - name: Build
+        run: |
+          cmake -B build -DCMAKE_BUILD_TYPE=Release -DGGML_METAL_EMBED_LIBRARY=ON -DGGML_NATIVE=OFF
+          cmake --build build --config Release -j 4
+      - name: Package
+        run: |
+          archive="speech-$(cat VERSION)-macos-arm64-metal.zip"
+          mkdir package
+          cp build/speech build/libspeech.*.dylib include/speech.h package/
+          (cd package && ln -s libspeech.*.dylib libspeech.dylib && zip -qy "../$archive" *)
+          echo "ARCHIVE=$archive" >> "$GITHUB_ENV"
+      - name: Check the archive
+        run: |
+          mkdir unpacked
+          cd unpacked
+          unzip -q "../$ARCHIVE"
+          ./speech --version
+          test "$(readlink libspeech.dylib)" = "$(ls libspeech.*.dylib)"
+          if otool -L speech | grep -q libspeech; then
+            echo "::error::speech needs libspeech; it links the library statically."
+            exit 1
+          fi
+          exported=$(nm -gU libspeech.*.dylib | awk '{print $3}' | grep -v '^_speech_' || true)
+          if [ -n "$exported" ]; then
+            echo "::error::libspeech exports symbols outside the C API: $(echo $exported)."
+            exit 1
+          fi
+      - name: Add to the release
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          gh release download "$TAG" --repo "$GITHUB_REPOSITORY" --pattern SHA256SUMS --dir published
+          grep -v -- "-macos-arm64-metal.zip\$" published/SHA256SUMS > SHA256SUMS || true
+          shasum -a 256 "$ARCHIVE" >> SHA256SUMS
+          cat SHA256SUMS
+          gh release upload "$TAG" "$ARCHIVE" SHA256SUMS --repo "$GITHUB_REPOSITORY" --clobber

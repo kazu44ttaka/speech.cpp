@@ -123,7 +123,7 @@ the library downloads one itself.
 | File in the archive | What it is |
 |---|---|
 | `speech` or `speech.exe` | the command |
-| `libspeech.4.dylib` and the link `libspeech.dylib`, `libspeech.so.4` and the link `libspeech.so`, or `speech.dll` and its import library `speech.lib` | the shared library, which exports the C API and nothing else; 4 is the C API's major version |
+| `libspeech.9.dylib` and the link `libspeech.dylib`, `libspeech.so.9` and the link `libspeech.so`, or `speech.dll` and its import library `speech.lib` | the shared library, which exports the C API and nothing else; 4 is the C API's major version |
 | `ggml.dll`, `ggml-base.dll`, `ggml-vulkan.dll` and `ggml-cpu-*.dll` | Windows archive only: ggml and its dynamically loaded backends, which sit beside `speech.exe` and `speech.dll` |
 | `speech.h` | the C API ([c-api.md](c-api.md)) |
 
