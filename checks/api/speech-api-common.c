@@ -78,7 +78,7 @@ int check_library(void) {
                                      "backchannel", "other_name", "relationship", "situation", "guidance_scale", "eop_bias",
                                      "speak_first", "chunk_size_ms", "transcript_mode", "voice_caption",
                                      "cfg_scale_voice_caption", "cfg_min_t_voice_caption", "cfg_min_t_instructions", "cfg_scale_tag",
-                                     "cfg_min_t_tag", "original_text", "codec_decoder", "right_context_ms"};
+                                     "cfg_min_t_tag", "original_text", "codec_decoder", "right_context_ms", "beam_size"};
     if (speech_option_count() != sizeof options / sizeof options[0]) {
         fprintf(stderr, "FAIL: the library knows %zu options\n", speech_option_count());
         return 1;
@@ -440,6 +440,18 @@ int check_option_refusals(speech_model * model) {
     speech_model_info_free(info);
     if (!ok) fprintf(stderr, "FAIL: an option's value is not refused or accepted as speech.h declares\n");
     return ok ? 0 : 1;
+}
+
+int is_dumped_text(const char * path, const char * text, const char * want) {
+    if (!strcmp(text, want)) return 1;
+    char file[4096 + 32];
+    size_t size = 0;
+    snprintf(file, sizeof file, "%.*s_tie.txt", (int) (strlen(path) - strlen(".txt")), path);
+    char * tie = read_whole(file, &size);
+    const int same = tie && !strcmp(text, tie);
+    if (same) printf("  the text of %s, which the reference scores nearly as high as its own\n", file);
+    free(tie);
+    return same;
 }
 
 char * read_whole(const char * path, size_t * size) {

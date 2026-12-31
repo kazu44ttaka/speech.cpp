@@ -5,6 +5,7 @@
 #include <vector>
 
 #include "error.h"
+#include "zipformer-parts.h"
 
 namespace kanaria {
 
@@ -28,16 +29,7 @@ const Storage kF32 = float32_storage();
  * In Q4_K they dropped the end of the texts of the reference recordings of 6, 10 and 25 s, greedily and by beam search;
  * in Q8_0 they leave every word of each (Apple M5, 2026-12-11).
  */
-Storage transducer_storage() {
-    Storage storage = kMatrix;
-    for (Storage::Choice & choice : storage.choices) {
-        if (choice.file == GGML_TYPE_Q6_K || choice.file == GGML_TYPE_Q5_K || choice.file == GGML_TYPE_Q4_K) {
-            choice.types = {GGML_TYPE_Q8_0, GGML_TYPE_F16};
-        }
-    }
-    return storage;
-}
-const Storage kTransducer = transducer_storage();
+const Storage kTransducer = q8_0_in(kMatrix, {GGML_TYPE_Q6_K, GGML_TYPE_Q5_K, GGML_TYPE_Q4_K});
 
 /** The ConvNeXt block's depthwise convolution of 7 by 7. */
 constexpr int64_t kConvNextWidth = 7;
@@ -55,7 +47,7 @@ std::vector<TensorSpec> tensors(const ModelFile & m) {
     m.f32(p + "frontend.preemphasis");
     m.f32(p + "frontend.energy_floor");
     const int min_frames = m.size(p + "frontend.min_frames"), max_frames = m.size(p + "frontend.max_frames");
-    require(frontend_frames(min_frames) > 0 && min_frames <= max_frames, m,
+    require(zipformer::conv_frames(min_frames) > 0 && min_frames <= max_frames, m,
             "kanaria.frontend.min_frames is fewer frames than the frontend's convolutions take, or more than kanaria.frontend.max_frames");
     const int64_t edge = m.size(p + "frontend.edge_silence_samples");
     m.size(p + "frontend.edge_fade_samples");
@@ -103,8 +95,7 @@ std::vector<TensorSpec> tensors(const ModelFile & m) {
     // branch's, the decoder's and the joiner's.
     const int64_t c0 = m.width("fe.conv0.weight", 3), c1 = m.width("fe.conv1.weight", 3), c2 = m.width("fe.conv2.weight", 3);
     const int64_t convnext = m.width("fe.pw1.weight", 1);
-    // The frequency axis after the convolutions: the first pads it by 1 on either side, the second and third halve it.
-    const int64_t freq = ((mels - kConvWidth) / 2 + 1 - kConvWidth) / 2 + 1;
+    const int64_t freq = zipformer::conv_bins(mels);
     require(freq > 0, m, "kanaria.frontend.n_mels leaves the frontend's convolutions no frequencies");
     const int64_t d0 = m.width("fe.out.weight", 1);
     std::vector<int64_t> widths;
@@ -118,11 +109,11 @@ std::vector<TensorSpec> tensors(const ModelFile & m) {
 
     std::vector<TensorSpec> t = {{"fe.window", {frame}, kF32},
                                  {"fe.filterbank", {n_fft / 2 + 1, mels}, kF32},
-                                 {"fe.conv0.weight", {kConvWidth, kConvWidth, 1, c0}, kF32},
+                                 {"fe.conv0.weight", {zipformer::kConvWidth, zipformer::kConvWidth, 1, c0}, kF32},
                                  {"fe.conv0.bias", {c0}, kF32},
-                                 {"fe.conv1.weight", {kConvWidth, kConvWidth, c0, c1}, kF32},
+                                 {"fe.conv1.weight", {zipformer::kConvWidth, zipformer::kConvWidth, c0, c1}, kF32},
                                  {"fe.conv1.bias", {c1}, kF32},
-                                 {"fe.conv2.weight", {kConvWidth, kConvWidth, c1, c2}, kF32},
+                                 {"fe.conv2.weight", {zipformer::kConvWidth, zipformer::kConvWidth, c1, c2}, kF32},
                                  {"fe.conv2.bias", {c2}, kF32},
                                  {"fe.dw.weight", {kConvNextWidth, kConvNextWidth, 1, c2}, kF32},
                                  {"fe.dw.bias", {c2}, kF32},
