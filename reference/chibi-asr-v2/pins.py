@@ -1,0 +1,30 @@
+"""The pinned files of chibi-asr-v2 0.1.0 every script in this folder reads, and the official package's recognizer on
+them. The package itself is pinned by its commit in pyproject.toml.
+
+The checkpoint is a folder of config.json and model.safetensors, which REPOSITORY holds at the tag REVISION. Each script
+takes the folder as an argument and checks both files against their size and SHA-256, and a converted file names the
+repository and the tag as its source.
+"""
+
+import hashlib
+import os
+
+REPOSITORY = "simulacra-inc/chibi-asr-v2"
+REVISION = "v0.1.0"
+FILES = {
+    "config.json": (48033, "ebba3373cd305d72250d2f6944589013f92cb3f157324e7e1dc6779440f99817"),
+    "model.safetensors": (100061160, "e06c6874d84b1cc6345f983186f263187dae9c1038616e797f4b206873cbe7c8"),
+}
+
+
+def checked(folder):
+    """`folder`, once both its files are the pinned ones."""
+    for name, (size, sha256) in FILES.items():
+        path = os.path.join(folder, name)
+        if os.path.getsize(path) != size:
+            raise SystemExit(f"{path} has {os.path.getsize(path)} bytes, not the pinned {size}")
+        with open(path, "rb") as f:
+            digest = hashlib.file_digest(f, "sha256").hexdigest()
+        if digest != sha256:
+            raise SystemExit(f"{path} has the SHA-256 {digest}, not the pinned {sha256}")
+    return folder
